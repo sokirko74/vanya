@@ -3,6 +3,11 @@
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"> <!-- Добавили пространство имен app -->
 
+    <Preference
+        android:key="pref_top_spacer"
+        android:title=""
+        android:selectable="false" />
+
     <SwitchPreferenceCompat
         android:key="disable_engine_sound"
         android:title="Отключить звук мотора"
