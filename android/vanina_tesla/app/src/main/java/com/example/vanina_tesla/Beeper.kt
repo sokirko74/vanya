@@ -23,6 +23,9 @@ class Beeper(
     @Volatile var currentMode: Mode = Mode.SILENT
         private set
 
+    @Volatile var volume: Float = 1.0f
+        private set
+
     private var isBeepOn = false
     private var pulseIntervalMs: Long = 200
 
@@ -60,7 +63,7 @@ class Beeper(
         audioTrack = AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                     .build()
             )
@@ -76,12 +79,19 @@ class Beeper(
             .build().apply {
                 write(pcmBuffer, 0, pcmBuffer.size)
                 setLoopPoints(0, numSamples, -1)
+                setVolume(volume)
             }
     }
 
     /**
-     * Меняет высоты тона на лету
+     * Устанавливает громкость парктроника от 0.0 (тишина) до 1.0 (максимум)
      */
+    fun setVolume(vol: Float) {
+        val clamped = vol.coerceIn(0f, 1f)
+        volume = clamped
+        audioTrack?.setVolume(clamped)
+    }
+
     /**
      * Меняет высоту тона на лету
      */

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.view.Menu
@@ -67,6 +68,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        volumeControlStream = AudioManager.STREAM_MUSIC
         setContentView(R.layout.activity_main)
 
         tvLogs = findViewById(R.id.tvLogs)
@@ -84,6 +86,7 @@ class MainActivity : AppCompatActivity() {
 
         prefs = PreferenceManager.getDefaultSharedPreferences(this)
         joystickCalibration = JoystickCalibration.loadFromPrefs(prefs)
+        updateParktronicVolume()
 
         bluetoothDataSource = dataSourceProvider(this)
         activeDataSource = bluetoothDataSource
@@ -156,6 +159,12 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         joystickCalibration = JoystickCalibration.loadFromPrefs(prefs)
+        updateParktronicVolume()
+    }
+
+    private fun updateParktronicVolume() {
+        val volPercent = prefs.getInt("parktronic_volume", 100)
+        beeper.setVolume(volPercent / 100f)
     }
 
     private fun exitAppGracefully() {

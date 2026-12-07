@@ -28,6 +28,16 @@
         android:title="Игнорировать distance 2"
         android:defaultValue="false" />
 
+    <SeekBarPreference
+        android:key="parktronic_volume"
+        android:title="Громкость парктроников (%)"
+        android:summary="Регулировка громкости сигналов парктроника"
+        android:defaultValue="100"
+        android:max="100"
+        app:min="0"
+        app:seekBarIncrement="5"
+        app:showSeekBarValue="true" />
+
     <androidx.preference.EditTextPreference
         android:key="speed_slope_coef"
         android:title="Ускорение / рост оборотов (k в y=kx+b)"
