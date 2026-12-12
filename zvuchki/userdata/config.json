@@ -1429,6 +1429,46 @@
         "АС": {
             "name": "Carbon Lifeforms",
             "channel_id": "UCBi00-RlDsNcCkHnPxaLUOw"
+        },
+        "СФ": {
+            "name": "ScrapeFarm",
+            "channel_id": "UCySjXZvlbNWrjsZbnayx2Nw"
+        },
+        "НБГ": {
+            "name": "Max Verstappen",
+            "channel_id": "UC1Aha9aLmlkIbBN-iAttBzw"
+        },
+        "ХАМ": {
+            "name": "Hampus Granström",
+            "channel_id": "UCrMRxFKsOQ_RhZuXGQBzjxg"
+        },
+        "СТА": {
+            "name": "Car News Central",
+            "channel_id": "UCE1rh8YHogAaKFRaUawqL9A"
+        },
+        "UC9uLLoLIbrvJZ0cC64MhQ4w": {
+            "name": "TavaresAndres4x4",
+            "channel_id": "UCmxL1Tq4F9VN1T-yhcEFdZQ"
+        },
+        "ТАН": {
+            "name": "TavaresAndres4x4",
+            "channel_id": "UCmxL1Tq4F9VN1T-yhcEFdZQ"
+        },
+        "КАРХ": {
+            "name": "CARCHAEOLOGY",
+            "channel_id": "UCLreCAZjQsjnhG7fOw7sFYw"
+        },
+        "UCz4LTjEq6xvAWZAuSG22pvQ": {
+            "name": "DD Speed Shop",
+            "channel_id": "UCN1Np_UpzHAbpL4-kyxopqA"
+        },
+        "РИА": {
+            "name": "DD Speed Shop",
+            "channel_id": "UCN1Np_UpzHAbpL4-kyxopqA"
+        },
+        "ХИМ": {
+            "name": "Мои стримы",
+            "channel_id": "UC9Z4f8fVssqY9gzKXh6d9hg"
         }
     },
     "request_aliases": {
@@ -1437,6 +1477,11 @@
         "ККК": "GAZ RESTORATION CHANNEL",
         "ФД": "ФОРЕСТ ДРАЙВ КАНАЛ",
         "ППП": "ФОРЕСТ ДРАЙВ ГОНКИ ВЛЕСУ",
-        "РД": "RETRO CAR ENGINES SOUND"
+        "РД": "RETRO CAR ENGINES SOUND",
+        " НАГЛЫЙ ВАНЯ": "НЮРБУРГРИНГ",
+        "UCZARJA_K66JT-KOSBFTRTGW": "NURBERGRING",
+        "СОКАРС": "STARTING OLD CARS",
+        "СОКАРС2": "STARTING OLD CARS NO COMMENTARY",
+        "UCIKJXQQGC6PCCAVAQHKHLQA": "КРАСНОДАРСКИЙ ТРАЛЕЙЬЙБУС"
     }
 }
