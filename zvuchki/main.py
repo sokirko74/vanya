@@ -188,6 +188,7 @@ class TZvuchki(tk.Frame):
 
         if not req.url:
             self.logger.warning(f"No URL found for query: {req.query}")
+            self.play_audio("no_url.mp3")
             return None
 
         if req.find_new:
