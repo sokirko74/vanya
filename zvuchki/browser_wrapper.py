@@ -124,6 +124,14 @@ class TBrowser:
         with open(self.play_history_path, "w") as outp:
             json.dump(self.play_history, outp, indent=4, ensure_ascii=False)
 
+    def get_last_played_url(self, exclude_url=None):
+        best_url, best_time = None, ""
+        for url, info in self.play_history.items():
+            t = info.get('assess_time', "")
+            if url != exclude_url and t > best_time:
+                best_url, best_time = url, t
+        return best_url
+
     def get_played_duration(self, url):
         return self.play_history.get(url, {}).get('played_duration', 0)
 
@@ -407,12 +415,31 @@ class TBrowser:
         return self.all_requests_without_spaces.get(request.replace(' ', ''))
 
     def _cache_request(self, request, search_results):
-        self.all_requests.get(request.replace(' ', ''))
-        self.all_requests[request] = search_results
-        self.all_requests_without_spaces[request.replace(' ', '')] = search_results
-        if search_results:
+        # новые ролики дописываются в конец, номера старых роликов не меняются
+        key_without_spaces = request.replace(' ', '')
+        key = request
+        for k in self.all_requests:
+            if k.replace(' ', '') == key_without_spaces:
+                key = k
+                break
+        merged = list(self.all_requests.get(key) or [])
+        known = set(del_url_param(u, "t") for u in merged)
+        added = 0
+        for url in search_results:
+            norm = del_url_param(url, "t")
+            if norm not in known:
+                known.add(norm)
+                merged.append(url)
+                added += 1
+        self.logger.info("cache request '{}': {} old clips, {} new clips".format(
+            key, len(merged) - added, added))
+        self.all_requests[key] = merged
+        self.all_requests_without_spaces[key_without_spaces] = merged
+        # при --disable-cache файл не читался, поэтому и не пишем его, иначе сотрем весь кэш
+        if added > 0 and self.use_cache:
             with open(self.cache_path, "w") as outp:
                 json.dump(self.all_requests, outp, ensure_ascii=False, indent=4)
+        return merged
 
     def send_request_as_human(self, search_engine_request):
         q = urllib.parse.quote(search_engine_request + " site:youtube.com")
@@ -422,8 +449,7 @@ class TBrowser:
         search_results = self._parse_serp()
         self.logger.info("found_as_human {} links in serp".format(len(search_results)))
 
-        self._cache_request(search_engine_request, search_results)
-        return search_results
+        return self._cache_request(search_engine_request, search_results)
 
     def send_request_via_api(self, search_engine_request):
         res = (
@@ -474,7 +500,7 @@ class TBrowser:
             self.logger.error("no clips found, probably youtube has changed its web design!")
         else:
             self.logger.info("found youtube {} links in channel".format(len(search_results)))
-            self._cache_request(channel_id, search_results)
+            search_results = self._cache_request(channel_id, search_results)
         return search_results
 
     def send_search_request(self, search_engine_request):
@@ -499,6 +525,38 @@ class TBrowser:
         if search_results and idx < len(search_results):
             return search_results[idx]
         return None
+
+    def is_watched(self, url):
+        return del_url_param(url, "t") in self.play_history
+
+    def _first_unwatched(self, search_results):
+        for idx, url in enumerate(search_results or []):
+            if not self.is_watched(url):
+                return url, idx + 1
+        return None, None
+
+    def find_new_clip(self, request, use_youtube):
+        """Команда НОВ: первый ни разу не показанный ролик по запросу.
+        Возвращает (url, номер ролика в кэше, начиная с 1) или (None, None)."""
+        self.last_request = request
+        url, position = self._first_unwatched(self.get_cached_request(request))
+        if url is not None:
+            self.logger.info("НОВ: found unwatched clip {} in cache: {}".format(position, url))
+            return url, position
+
+        self.logger.info("НОВ: all cached clips are watched, search in internet")
+        if not use_youtube:
+            search_results = self.send_search_request(request)
+        else:
+            search_results = self.collect_youtube_clips(request)
+        self.reset_to_one_empty_window()
+
+        url, position = self._first_unwatched(search_results)
+        if url is None:
+            self.logger.error("НОВ: no new clips for '{}'".format(request))
+        else:
+            self.logger.info("НОВ: found new clip {} in internet: {}".format(position, url))
+        return url, position
 
     def end_video(self, req: TReqProcessor):
         self.logger.info("end_video")

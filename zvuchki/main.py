@@ -27,6 +27,8 @@ class TZvuchki(tk.Frame):
         # Инициализация браузера
         self.browser = TBrowser(self.logger, self.args.use_cache)
         self.is_running = True
+        # ролики, запущенные в этой сессии (для команды ПРЕД)
+        self.played_urls = list()
 
 
         # Инициализация Selenium (делаем это до запуска GUI)
@@ -100,7 +102,17 @@ class TZvuchki(tk.Frame):
             cmd = task.get("cmd")
 
             if cmd == "PROCESS_REQUEST":
-                req = self._handle_search_and_play(task["action"])
+                if req is not None:
+                    # новый запрос во время показа: запомним, где остановились
+                    try:
+                        self.browser.save_play_history(req.url)
+                    except Exception as e:
+                        self.logger.error(f"Error during save play_history: {e}")
+                current_url = req.url if req is not None else None
+                new_req = self._handle_search_and_play(task["action"], current_url)
+                if new_req is not None:
+                    req = new_req
+                    self.played_urls.append(req.url)
 
             elif cmd == "BROWSER_KEY":
                 if self.browser.driver:
@@ -121,7 +133,15 @@ class TZvuchki(tk.Frame):
 
             self.browser.browser_queue.task_done()
 
-    def _handle_search_and_play(self, request_str):
+    def _find_prev_url(self, current_url):
+        # самый свежий ролик, который сейчас не играет
+        for url in reversed(self.played_urls):
+            if url != current_url:
+                return url
+        # после перезапуска программы берем из play_history.txt
+        return self.browser.get_last_played_url(exclude_url=current_url)
+
+    def _handle_search_and_play(self, request_str, current_url=None):
         self.logger.info(f"Processing request in worker: {request_str}")
 
         req = TReqProcessor(self.logger,
@@ -159,11 +179,22 @@ class TZvuchki(tk.Frame):
                 self.logger.error("no channel name")
             return None
 
-        req.determine_url_and_duration(self.args, self.browser)
+        if req.request_command == "ПРЕД":
+            req.url = self._find_prev_url(current_url)
+            req.duration = self.args.max_play_seconds + req.add_sec
+            self.logger.info("ПРЕД: url={} add_sec={}".format(req.url, req.add_sec))
+        else:
+            req.determine_url_and_duration(self.args, self.browser)
 
         if not req.url:
             self.logger.warning(f"No URL found for query: {req.query}")
             return None
+
+        if req.find_new:
+            new_text = req.get_request_with_clip_index()
+            self.logger.info("НОВ: change request text to '{}'".format(new_text))
+            self.entry_text.set(new_text)
+            self.text_widget.icursor(tk.END)
 
         if not self.browser.play_youtube(req):
             if not self.browser.is_alive():
