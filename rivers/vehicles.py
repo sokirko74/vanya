@@ -9,6 +9,7 @@ import os
 import time
 from engine_sound import create_engine_sound
 import random
+import math
 
 MAX_FUEL_VOLUME = 5
 RED_LAMP_FUEL_MIN_LEVEL = 2
@@ -36,6 +37,7 @@ class BaseCar:
         self.sprite = TCarSprite(self.screen, self.sprite_folder)
         self.name = os.path.basename(sprite_folder)
         self.sprite_group.add(self.sprite)
+        self.x_remainder = 0.0
         if self.siren:
             self.sounds.stop_all_and_play(self.siren)
 
@@ -65,13 +67,20 @@ class BaseCar:
     def move_car(self, left, top):
         self.sprite.rect.left = left
         self.sprite.rect.top = top
+        self.x_remainder = 0.0
 
     def shift_horizontally(self, delta, max_width):
-        self.sprite.rect.left += delta
-        if self.sprite.rect.left < 0:
-            self.sprite.rect.left = 0
-        if self.sprite.rect.left > max_width - 50:
-            self.sprite.rect.left = max_width - 50
+        # rect.left целый, дробную часть сдвига копим отдельно (иначе влево машина едет быстрее, чем вправо)
+        x = self.sprite.rect.left + self.x_remainder + delta
+        left = math.floor(x)
+        self.x_remainder = x - left
+        if left < 0:
+            left = 0
+            self.x_remainder = 0.0
+        if left > max_width - 50:
+            left = max_width - 50
+            self.x_remainder = 0.0
+        self.sprite.rect.left = left
 
     def switch_siren(self):
         if self.siren:

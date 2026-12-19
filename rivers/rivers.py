@@ -38,6 +38,7 @@ class TRiverGame:
         self.exit_game = False
         self.ambulance_index  = 0
         self.x_change = 0
+        self.scroll_remainder = 0.0
 
         if args.full_screen:
             self.screen = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
@@ -307,8 +308,16 @@ class TRiverGame:
         if self.map_part is not None:
             speed = self.my_car.get_speed()
             if speed > 0:
-                self.map_part.change_spite_position(speed)
-                self.map_part_next.change_spite_position(speed)
+                # pygame.Rect хранит целые координаты и отбрасывает дробную часть к нулю,
+                # поэтому спрайты с отрицательным top ехали бы быстрее, чем с положительным,
+                # и следующий участок карты наезжал бы на текущий. Копим дробную часть
+                # и сдвигаем все спрайты на одно и то же целое число пикселей.
+                self.scroll_remainder += speed
+                delta = int(self.scroll_remainder)
+                self.scroll_remainder -= delta
+                if delta > 0:
+                    self.map_part.change_spite_position(delta)
+                    self.map_part_next.change_spite_position(delta)
             is_map_part_finished = self.map_part.river.rect.top >= self.height
 
             if is_map_part_finished:
@@ -636,6 +645,7 @@ class TRiverGame:
             self.map_part.destroy_sprites()
             self.map_part = None
         self.redraw_background()
+        self.scroll_remainder = 0.0
         self.init_new_map_part()
 
 
