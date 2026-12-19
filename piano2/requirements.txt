@@ -1,6 +1,0 @@
-﻿tk  
-pyglet
-pillow
-pygame
-psutil
-

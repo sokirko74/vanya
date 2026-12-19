@@ -1,0 +1,15 @@
+gif-pygame
+google-api-python-client
+pillow
+psutil
+pygame-ce
+pygame-gui
+pyglet
+python-vlc
+selenium
+tk  
+numpy
+scipy
+evdev
+librosa
+pyaudio
