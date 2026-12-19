@@ -1,24 +1,47 @@
 {
-  "_comment": "Звук двигателя версии 2: петли, записанные на разных оборотах (BeamNG racing V8 67cam, EngB). Обороты меняются плавно, соседние петли смешиваются. Петли выше max_rpm не играются.",
+  "_comment": "Звук двигателя версии 2: петли, записанные на разных оборотах (BeamNG racing V8 67cam). Слои engine (EngB, мотор) и exhaust (ExhL, выхлоп, стерео) смешиваются со своими громкостями (volume=0 выключает слой). Обороты меняются плавно, соседние петли смешиваются. Петли выше max_rpm не играются.",
   "version": 2,
-  "rpm_samples": [
-    {"path": "EngB_01200.ogg", "rpm": 1200},
-    {"path": "EngB_01497.ogg", "rpm": 1497},
-    {"path": "EngB_01698.ogg", "rpm": 1698},
-    {"path": "EngB_01994.ogg", "rpm": 1994},
-    {"path": "EngB_02198.ogg", "rpm": 2198},
-    {"path": "EngB_02494.ogg", "rpm": 2494},
-    {"path": "EngB_02992.ogg", "rpm": 2992},
-    {"path": "EngB_03497.ogg", "rpm": 3497},
-    {"path": "EngB_03992.ogg", "rpm": 3992},
-    {"path": "EngB_04491.ogg", "rpm": 4491},
-    {"path": "EngB_04999.ogg", "rpm": 4999}
+  "layers": [
+    {
+      "name": "engine",
+      "volume": 0.6,
+      "rpm_samples": [
+        {"path": "EngB_01200.ogg", "rpm": 1200},
+        {"path": "EngB_01497.ogg", "rpm": 1497},
+        {"path": "EngB_01698.ogg", "rpm": 1698},
+        {"path": "EngB_01994.ogg", "rpm": 1994},
+        {"path": "EngB_02198.ogg", "rpm": 2198},
+        {"path": "EngB_02494.ogg", "rpm": 2494},
+        {"path": "EngB_02992.ogg", "rpm": 2992},
+        {"path": "EngB_03497.ogg", "rpm": 3497},
+        {"path": "EngB_03992.ogg", "rpm": 3992},
+        {"path": "EngB_04491.ogg", "rpm": 4491},
+        {"path": "EngB_04999.ogg", "rpm": 4999}
+      ]
+    },
+    {
+      "name": "exhaust",
+      "volume": 0.6,
+      "rpm_samples": [
+        {"path": "ExhL_01200.ogg", "rpm": 1200},
+        {"path": "ExhL_01497.ogg", "rpm": 1497},
+        {"path": "ExhL_01698.ogg", "rpm": 1698},
+        {"path": "ExhL_01994.ogg", "rpm": 1994},
+        {"path": "ExhL_02198.ogg", "rpm": 2198},
+        {"path": "ExhL_02494.ogg", "rpm": 2494},
+        {"path": "ExhL_02992.ogg", "rpm": 2992},
+        {"path": "ExhL_03497.ogg", "rpm": 3497},
+        {"path": "ExhL_03992.ogg", "rpm": 3992},
+        {"path": "ExhL_04491.ogg", "rpm": 4491},
+        {"path": "ExhL_04999.ogg", "rpm": 4999}
+      ]
+    }
   ],
   "max_rpm": 3992,
   "rise_time_sec": 8.0,
   "fall_time_sec": 5.0,
   "brake_time_sec": 1.0,
-  "volume": 0.9,
+  "volume": 0.8,
   "engine_start": {
     "path": "../engine_start_volga_v8.wav"
   }

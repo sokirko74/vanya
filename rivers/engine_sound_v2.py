@@ -1,20 +1,27 @@
 """
 Звук двигателя, версия 2.
 
-Двигатель собирается из нескольких петель (loop), записанных на постоянных оборотах
-(например, 1200, 1497, ... 4999 rpm). Внутреннее состояние двигателя - непрерывная
-"позиция" pos от 0 (холостой ход, первая петля) до max_pos (петля с max_rpm, верхние петли не играются).
+Двигатель собирается из нескольких слоёв (layers), например "engine" (EngB, сам мотор)
+и "exhaust" (ExhL, выхлоп, стерео). Каждый слой - набор петель (loop), записанных
+на постоянных оборотах (например, 1200, 1497, ... 4999 rpm).
+
+Внутреннее состояние двигателя - непрерывная "позиция" pos по петлям первого слоя:
+от 0 (холостой ход, первая петля) до max_pos (петля с max_rpm, верхние петли не играются).
 Газ плавно увеличивает pos, отпущенная педаль - плавно уменьшает.
 
 На каждом звуковом блоке:
-  * обороты rpm = кусочно-линейная интерполяция rpm петель по pos;
-  * звучат две соседние петли, смешанные равномощным кроссфейдом (cos/sin);
+  * обороты rpm = кусочно-линейная интерполяция rpm петель первого слоя по pos;
+  * в каждом слое звучат две соседние по rpm петли, смешанные равномощным кроссфейдом (cos/sin);
   * каждая петля проигрывается со скоростью rpm / rpm_петли, т.е. её высота тона
-    точно соответствует текущим оборотам, поэтому переход между петлями не слышен как ступенька.
+    точно соответствует текущим оборотам, поэтому переход между петлями не слышен как ступенька;
+  * слои складываются со своими громкостями. Если петли разных слоёв на одних оборотах
+    имеют одинаковую длину (записаны одновременно), они остаются синхронными.
 
+Вывод - стерео; моно-петли звучат по центру.
 Скорость в игре (get_current_speed) линейно зависит от pos: от idle_speed до limit_speed.
 
-Формат audio_props.json - см. assets/sounds/racing_v8_67cam/audio_props.json.
+Формат audio_props.json - см. assets/sounds/racing_v8_67cam/audio_props.json
+(вместо "layers" можно указать один список "rpm_samples" - тогда слой один).
 Прослушать без игры: python3 engine_sound_v2.py --folder assets/sounds/racing_v8_67cam --output /tmp/engine.wav
 """
 import os
@@ -27,22 +34,67 @@ from engine_state import TEngineState
 from engine_sound import read_engine_props, load_side_sounds
 
 OUTPUT_FRAME_RATE = 44100
+OUTPUT_CHANNELS = 2
 LOOP_CROSSFADE_SEC = 0.02
 
 
 def _load_loop(path, frame_rate):
+    """Возвращает массив (n, OUTPUT_CHANNELS) float32 со сглаженным швом петли."""
     import librosa
-    y, sr = librosa.load(path, sr=None, mono=True)
+    y, sr = librosa.load(path, sr=None, mono=False)
     if sr != frame_rate:
         y = librosa.resample(y=y, orig_sr=sr, target_sr=frame_rate)
     y = np.asarray(y, dtype=np.float32)
+    if y.ndim == 1:
+        y = np.stack([y] * OUTPUT_CHANNELS)
+    elif y.shape[0] != OUTPUT_CHANNELS:
+        y = np.stack([y.mean(axis=0)] * OUTPUT_CHANNELS)
+    y = np.ascontiguousarray(y.T)
     # сглаживаем шов петли: хвост файла плавно перетекает в начало
     n = int(LOOP_CROSSFADE_SEC * frame_rate)
     if len(y) > 4 * n:
-        fade_in = np.linspace(0.0, 1.0, n, dtype=np.float32)
+        fade_in = np.linspace(0.0, 1.0, n, dtype=np.float32)[:, None]
         head = y[:n] * fade_in + y[-n:] * (1.0 - fade_in)
         y = np.concatenate([head, y[n:-n]])
     return y
+
+
+class TLoopLayer:
+    """Один слой (например, мотор или выхлоп): петли на разных оборотах."""
+    def __init__(self, engine_folder, layer_props, frame_rate):
+        self.name = layer_props.get('name', 'engine')
+        self.volume = layer_props.get('volume', 1.0)
+        samples = sorted(layer_props['rpm_samples'], key=lambda x: x['rpm'])
+        self.rpms = np.array([s['rpm'] for s in samples], dtype=np.float64)
+        self.indices = np.arange(len(samples), dtype=np.float64)
+        self.loops = [_load_loop(os.path.join(engine_folder, s['path']), frame_rate) for s in samples]
+        self.loop_volumes = [s.get('volume', 1.0) for s in samples]
+        self.phases = [0.0] * len(self.loops)
+
+    def reset(self):
+        self.phases = [0.0] * len(self.loops)
+
+    def render(self, rpm, out):
+        """Добавляет в out (frames, channels) звук слоя при оборотах rpm (массив на каждый кадр)."""
+        pos = np.interp(rpm, self.rpms, self.indices)
+        first = int(math.floor(pos.min()))
+        last = min(int(math.floor(pos.max())) + 1, len(self.loops) - 1)
+        for i in range(first, last + 1):
+            dist = np.abs(pos - i)
+            weight = np.where(dist < 1.0, np.cos(dist * (math.pi / 2)), 0.0)
+            if not weight.any():
+                continue
+            loop = self.loops[i]
+            n = len(loop)
+            rate = rpm / self.rpms[i]
+            read_pos = self.phases[i] + np.cumsum(rate) - rate
+            self.phases[i] = (self.phases[i] + float(rate.sum())) % n
+            k = np.floor(read_pos)
+            frac = (read_pos - k)[:, None]
+            k0 = k.astype(np.int64) % n
+            k1 = (k0 + 1) % n
+            values = loop[k0] * (1.0 - frac) + loop[k1] * frac
+            out += (weight * (self.volume * self.loop_volumes[i]))[:, None] * values
 
 
 class TEngineSoundV2:
@@ -54,18 +106,19 @@ class TEngineSoundV2:
         if sounds is not None:
             load_side_sounds(engine_folder, props, sounds)
 
-        samples = sorted(props['rpm_samples'], key=lambda x: x['rpm'])
-        self._rpms = np.array([s['rpm'] for s in samples], dtype=np.float64)
-        self._loops = [_load_loop(os.path.join(engine_folder, s['path']), frame_rate) for s in samples]
-        self._loop_volumes = [s.get('volume', 1.0) for s in samples]
-        self._indices = np.arange(len(samples), dtype=np.float64)
+        layers_props = props.get('layers')
+        if layers_props is None:
+            layers_props = [{'name': 'engine', 'rpm_samples': props['rpm_samples']}]
+        self._layers = [TLoopLayer(engine_folder, p, frame_rate) for p in layers_props if p.get('volume', 1.0) > 0]
+        # позиция pos считается по петлям первого слоя
+        self._rpms = self._layers[0].rpms
+        self._indices = self._layers[0].indices
         max_rpm = props.get('max_rpm', self._rpms[-1])
         self._max_pos = float(np.interp(max_rpm, self._rpms, self._indices))
         self._volume = props.get('volume', 1.0)
         self._rise_speed = self._max_pos / props.get('rise_time_sec', 8.0)    # pos в секунду
         self._fall_speed = self._max_pos / props.get('fall_time_sec', 5.0)
         self._brake_speed = self._max_pos / props.get('brake_time_sec', 1.0)
-        self._phases = [0.0] * len(self._loops)
 
         self.idle_speed = 1.0
         self.limit_max_speed = limit_speed
@@ -75,8 +128,9 @@ class TEngineSoundV2:
         self._running = False
         self._engine_state = TEngineState.engine_stable
         self._play_stream = None
-        self.log.info("engine sound v2: folder={}, {} loops, max_rpm={}, max_pos={:.2f}, limit_speed={}".format(
-            engine_folder, len(self._loops), max_rpm, self._max_pos, limit_speed))
+        self.log.info("engine sound v2: folder={}, layers={}, max_rpm={}, max_pos={:.2f}, limit_speed={}".format(
+            engine_folder, ["{}({})".format(l.name, len(l.loops)) for l in self._layers],
+            max_rpm, self._max_pos, limit_speed))
 
     # ---------- интерфейс, общий с TEngineSound ----------
 
@@ -96,8 +150,10 @@ class TEngineSoundV2:
         self._pos = 0.0
         self._direction = 0
         self._engine_state = TEngineState.engine_stable
+        for layer in self._layers:
+            layer.reset()
         self._running = True
-        self._play_stream = PyAudioRenderStream(self, self.frame_rate)
+        self._play_stream = PyAudioRenderStream(self, self.frame_rate, channels=OUTPUT_CHANNELS)
         self._play_stream.start_stream()
 
     def get_state(self):
@@ -162,35 +218,20 @@ class TEngineSoundV2:
         return pos
 
     def render_frames(self, frame_count):
+        """Возвращает (frame_count, OUTPUT_CHANNELS) float32 - чередующиеся каналы для pyaudio."""
         if not self._running:
-            return np.zeros(frame_count, dtype=np.float32)
+            return np.zeros((frame_count, OUTPUT_CHANNELS), dtype=np.float32)
         pos = self._positions_for_block(frame_count)
         rpm = np.interp(pos, self._indices, self._rpms)
-        out = np.zeros(frame_count, dtype=np.float64)
-        first = int(math.floor(pos.min()))
-        last = min(int(math.floor(pos.max())) + 1, len(self._loops) - 1)
-        for i in range(first, last + 1):
-            dist = np.abs(pos - i)
-            weight = np.where(dist < 1.0, np.cos(dist * (math.pi / 2)), 0.0)
-            if not weight.any():
-                continue
-            loop = self._loops[i]
-            n = len(loop)
-            rate = rpm / self._rpms[i]
-            read_pos = self._phases[i] + np.cumsum(rate) - rate
-            self._phases[i] = (self._phases[i] + float(rate.sum())) % n
-            k = np.floor(read_pos)
-            frac = read_pos - k
-            k0 = k.astype(np.int64) % n
-            k1 = (k0 + 1) % n
-            values = loop[k0] * (1.0 - frac) + loop[k1] * frac
-            out += weight * self._loop_volumes[i] * values
+        out = np.zeros((frame_count, OUTPUT_CHANNELS), dtype=np.float64)
+        for layer in self._layers:
+            layer.render(rpm, out)
         out *= self._volume
-        return np.clip(out, -1.0, 1.0).astype(np.float32)
+        return np.ascontiguousarray(np.clip(out, -1.0, 1.0), dtype=np.float32)
 
 
 def render_test_file(folder, output, limit_speed, block=1024):
-    """Офлайн-проверка: холостые 2 с, газ до упора, 3 с на максимуме, сброс, ещё газ и тормоз."""
+    """Офлайн-проверка: холостые 2 с, газ до упора, сброс, ещё газ и тормоз."""
     import logging
     import soundfile
     logging.basicConfig(level=logging.INFO)
