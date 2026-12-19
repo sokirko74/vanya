@@ -7,7 +7,7 @@ from threading import Lock
 import pygame
 import os
 import time
-from engine_sound import TEngineSound
+from engine_sound import create_engine_sound
 import random
 
 MAX_FUEL_VOLUME = 5
@@ -54,7 +54,7 @@ class BaseCar:
             folder = os.path.join(os.path.dirname(__file__), 'assets/sounds/vaz_wo_muffler')
         else:
             folder = self.engine_sound_folder
-        new_engine_sound = TEngineSound(self.logger, folder, self.max_car_speed_limit + 1, self.sounds)
+        new_engine_sound = create_engine_sound(self.logger, folder, self.max_car_speed_limit + 1, self.sounds)
         old_engine_sound = self.engine_sound
         self.engine_sound = new_engine_sound
         if start_playing:

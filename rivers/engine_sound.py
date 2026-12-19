@@ -12,26 +12,48 @@ from typing import List
 IncreaseProps = namedtuple('IncreaseProps', ['frame_rate', 'volume'])
 
 
+def read_engine_props(engine_folder):
+    props_file = os.path.join(engine_folder, "audio_props.json")
+    props = dict()
+    if os.path.exists(props_file):
+        with open (props_file) as inp:
+            props = json.load(inp)
+    return props
+
+
+def load_side_sounds(engine_folder, props, sounds):
+    """Звуки машины, которые не относятся к работе двигателя (старт, сигнализация, дверь)."""
+    for i in ['engine_start', 'set_on_alarm', 'set_off_alarm', "alarm", "door_open"]:
+        if i in props:
+            if props[i]['path'] is None:
+                sounds.set_sound(i, None)
+            else:
+                sound_file_path = os.path.join(engine_folder, props[i]['path'])
+                sounds.set_sound(i, sound_file_path, props[i].get('volume'))
+
+
+def create_engine_sound(log, engine_folder, limit_speed, sounds):
+    """Версия звука двигателя берётся из поля "version" в audio_props.json (по умолчанию 1).
+    1 - один файл stable.wav, обороты имитируются ресемплингом (TEngineSound);
+    2 - много петель на разных оборотах (TEngineSoundV2, engine_sound_v2.py)."""
+    version = read_engine_props(engine_folder).get('version', 1)
+    if version == 2:
+        from engine_sound_v2 import TEngineSoundV2
+        return TEngineSoundV2(log, engine_folder, limit_speed, sounds)
+    return TEngineSound(log, engine_folder, limit_speed, sounds)
+
+
 class TEngineSound:
+    """Звук двигателя, версия 1."""
     def __init__(self, log, engine_folder, limit_speed, sounds):
         self.log = log
         self.sounds = sounds
-        props_file = os.path.join(engine_folder, "audio_props.json")
-        props = dict()
-        if os.path.exists(props_file):
-            with open (props_file) as inp:
-                props = json.load(inp)
+        props = read_engine_props(engine_folder)
         stable_base_name = 'stable.wav'
         if 'stable' in props:
             stable_base_name = props['stable']['path']
         stable_file_path = os.path.join(engine_folder, stable_base_name)
-        for i in ['engine_start', 'set_on_alarm', 'set_off_alarm', "alarm", "door_open"]:
-            if i in props:
-                if props[i]['path'] is None:
-                    sounds.set_sound(i, None)
-                else:
-                    sound_file_path = os.path.join(engine_folder, props[i]['path'])
-                    sounds.set_sound(i, sound_file_path, props[i].get('volume'))
+        load_side_sounds(engine_folder, props, sounds)
 
         if 'idle' in props:
             idle_sound_file_path = os.path.join(engine_folder, props['idle']['path'])

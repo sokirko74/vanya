@@ -51,3 +51,34 @@ class PyAudioStreamWrapper(threading.Thread):
 
         play_stream.close()
 
+
+
+class PyAudioRenderStream(threading.Thread):
+    """Поток вывода, который на каждый запрос звуковой карты вызывает parent.render_frames(frame_count)."""
+    def __init__(self, parent, frame_rate, frames_per_buffer=1024):
+        super().__init__()
+        self._parent = parent
+        self._pyaudio = pyaudio.PyAudio()
+        self._frame_rate = frame_rate
+        self.stop = False
+        self.frames_per_buffer = frames_per_buffer
+
+    def start_stream(self):
+        self.start()
+
+    def _gen_audio_callback(self, in_data, frame_count, time_info, status):
+        return self._parent.render_frames(frame_count), pyaudio.paContinue
+
+    def run(self):
+        play_stream = self._pyaudio.open(
+                            format=pyaudio.paFloat32,
+                            channels=1,
+                            rate=self._frame_rate,
+                            output=True,
+                            stream_callback=self._gen_audio_callback,
+                            frames_per_buffer=self.frames_per_buffer
+                        )
+        while not self.stop and play_stream.is_active():
+            time.sleep(0.1)
+        play_stream.close()
+        self._pyaudio.terminate()
