@@ -1,0 +1,44 @@
+{
+  "_comment": "Маппинг руля (по умолчанию). Коды - имена из evdev.ecodes (или числа). Для другого джойстика: скопируйте файл, поменяйте коды и запустите игру с --joystick-config <имя_файла>",
+  "device_name": null,
+  "steering": {
+    "_comment": "Ось руля: угол = (value - center) / angle_level_ratio",
+    "type": "EV_ABS",
+    "code": "ABS_WHEEL",
+    "center": 300,
+    "angle_level_ratio": 30
+  },
+  "right_pedal": {
+    "_comment": "Газ (rivers: разгон)",
+    "type": "EV_ABS",
+    "code": "ABS_GAS",
+    "threshold": 70
+  },
+  "left_pedal": {
+    "_comment": "Тормоз (rivers: торможение)",
+    "type": "EV_ABS",
+    "code": "ABS_BRAKE",
+    "threshold": 140
+  },
+  "left_button": {
+    "_comment": "rivers: гудок / сирена у скорой; заставка: старт игры",
+    "code": "BTN_BASE2"
+  },
+  "right_button": {
+    "_comment": "rivers: аварийка вкл/выкл",
+    "code": "BTN_BASE"
+  },
+  "right_under_wheel_button": {
+    "_comment": "используется в scripts/wheel_to_uinput.py",
+    "code": "BTN_GEAR_DOWN"
+  },
+  "left_hat": {
+    "_comment": "rivers: основная кнопка пользователя (on_press_main_user_button)",
+    "codes": ["ABS_HAT0X", "ABS_HAT0Y"]
+  },
+  "right_hat": {
+    "_comment": "rivers: завести/заглушить двигатель (при открытой двери)",
+    "codes": ["BTN_BASE5", "BTN_BASE6"]
+  },
+  "button_repeat_interval_sec": 4
+}

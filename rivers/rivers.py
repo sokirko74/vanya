@@ -31,7 +31,8 @@ class TRiverGame:
         self.road_width = 30
         self.sounds = TSounds(SOUNDS_DIR, not args.silent, self.logger)
         self.racing_wheel = TRacingWheel(self.logger, args.wheel_center,
-                                         left_level=args.left_pedal_level, angle_level_ratio=args.angle_level_ratio)
+                                         left_level=args.left_pedal_level, angle_level_ratio=args.angle_level_ratio,
+                                         joystick_config=args.joystick_config)
         self.game_over = False
         self.game_paused = False
         self.exit_game = False
@@ -518,19 +519,19 @@ class TRiverGame:
         wheel_angle = self.racing_wheel.get_wheel_angle()
         if wheel_angle is not None:
             self.x_change = wheel_angle
-        if TRacingWheel.right_button in self.racing_wheel.pressed_buttons:
-            self.racing_wheel.pressed_buttons.remove(TRacingWheel.right_button)
+        if self.racing_wheel.right_button in self.racing_wheel.pressed_buttons:
+            self.racing_wheel.pressed_buttons.remove(self.racing_wheel.right_button)
             if self.get_dashboard().is_on_alarm:
                 self.set_alarm_off()
             else:
                 self.set_alarm_on()
 
         if self.car_is_ambulance:
-            if TRacingWheel.left_button in self.racing_wheel.pressed_buttons:
-                self.racing_wheel.pressed_buttons.remove(TRacingWheel.left_button)
+            if self.racing_wheel.left_button in self.racing_wheel.pressed_buttons:
+                self.racing_wheel.pressed_buttons.remove(self.racing_wheel.left_button)
                 self.my_car.switch_siren()
         else:
-            if TRacingWheel.left_button in self.racing_wheel.pressed_buttons:
+            if self.racing_wheel.left_button in self.racing_wheel.pressed_buttons:
                 #self.logger.info("call self.set_horn_on")
                 self.set_horn_on()
             else:
@@ -700,7 +701,10 @@ class TRiverGame:
 def parse_args():
     parser = argparse.ArgumentParser()
     parser.add_argument("--silent", default=False, action="store_true")
-    parser.add_argument("--wheel-center", default=300, type=int)
+    parser.add_argument("--joystick-config", default=None,
+                        help="name of a json file in utils/joystick_configs (without .json) or a path to json file, "
+                             "default is racing_wheel")
+    parser.add_argument("--wheel-center", default=None, type=int, help="overrides steering.center from joystick config")
     parser.add_argument("--great-victory-level",  default=15, type=int)
     parser.add_argument("--full-screen",  default=False, action="store_true")
     parser.add_argument("--width",  default=1600, type=int)
@@ -710,8 +714,9 @@ def parse_args():
     parser.add_argument("--verbose",  default=False, action="store_true")
 
     parser.add_argument("--car-sprite-folder", dest='my_sprite_folder')
-    parser.add_argument("--angle-level-ratio", type=float, default=30,
-                        help="the less value, the less one must turn the angle to change the direction")
+    parser.add_argument("--angle-level-ratio", type=float, default=None,
+                        help="the less value, the less one must turn the angle to change the direction "
+                             "(overrides steering.angle_level_ratio from joystick config)")
     parser.add_argument("--engine-audio-folder",
                         default= os.path.join(os.path.dirname(__file__), 'assets/sounds/ford'))
     parser.add_argument("--girl-probability",  default=0.4, type=float)
@@ -722,7 +727,8 @@ def parse_args():
     parser.add_argument("--bank-prob", default=0.05, type=float)
     parser.add_argument("--forest-prob", default=0.03, type=float)
     parser.add_argument("--gates-prob", default=0.03, type=float)
-    parser.add_argument("--left-pedal-level", default=140, type=int)
+    parser.add_argument("--left-pedal-level", default=None, type=int,
+                        help="overrides left_pedal.threshold from joystick config")
 
     return parser.parse_args()
 

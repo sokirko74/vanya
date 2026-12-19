@@ -157,7 +157,7 @@ class TRacesGame:
         self.finish_top = 250
         self.start_time_on_the_road_side = None
         self.sounds = TSounds(SOUNDS_DIR, not args.silent)
-        self.racing_wheel = TRacingWheel(self.logger, args.wheel_center)
+        self.racing_wheel = TRacingWheel(self.logger, args.wheel_center, left_level=120)
         self.game_speed = args.speed
         self.obstacle_sprites = pygame.sprite.Group()
         self.my_car_sprites = pygame.sprite.Group()
