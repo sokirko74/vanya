@@ -4,10 +4,10 @@
     <selectionStates>
       <SelectionState runConfigName="app">
         <option name="selectionMode" value="DROPDOWN" />
-        <DropdownSelection timestamp="2026-11-21T19:39:54.563145821Z">
+        <DropdownSelection timestamp="2026-12-07T11:10:06.674877493Z">
           <Target type="DEFAULT_BOOT">
             <handle>
-              <DeviceId pluginId="PhysicalDevice" identifier="serial=lge1p701s9000635" />
+              <DeviceId pluginId="PhysicalDevice" identifier="serial=Z9KF5HDULRRWY5M7" />
             </handle>
           </Target>
         </DropdownSelection>
@@ -63,6 +63,17 @@
           <Target type="DEFAULT_BOOT">
             <handle>
               <DeviceId pluginId="PhysicalDevice" identifier="serial=lge1p701s9000635" />
+            </handle>
+          </Target>
+        </DropdownSelection>
+        <DialogSelection />
+      </SelectionState>
+      <SelectionState runConfigName="New Run Config">
+        <option name="selectionMode" value="DROPDOWN" />
+        <DropdownSelection timestamp="2026-12-09T20:04:32.135716020Z">
+          <Target type="DEFAULT_BOOT">
+            <handle>
+              <DeviceId pluginId="PhysicalDevice" identifier="serial=1c443bcd" />
             </handle>
           </Target>
         </DropdownSelection>
