@@ -4,7 +4,7 @@
   "layers": [
     {
       "name": "engine",
-      "volume": 0.6,
+      "volume": 0.4,
       "rpm_samples": [
         {"path": "EngB_01200.ogg", "rpm": 1200},
         {"path": "EngB_01497.ogg", "rpm": 1497},
