@@ -8,6 +8,17 @@ import os
 import random
 
 
+def to_display_format(surface):
+    """Переводит картинку в формат пикселей экрана. Без этого pygame перекодирует пиксели
+    при каждом blit: отрисовка кадра становится в ~10 раз медленнее, а blit держит GIL,
+    из-за чего звуковой поток двигателя не успевает отдать звук (слышны паузы)."""
+    if pygame.display.get_surface() is None:
+        return surface
+    if surface.get_flags() & pygame.SRCALPHA:
+        return surface.convert_alpha()
+    return surface.convert()
+
+
 class TSprite(pygame.sprite.Sprite):
     SPRITES_DIR = os.path.join(os.path.dirname(__file__), "assets", 'sprites')
     BACKGROUND_COLOR = TColors.gray
@@ -26,6 +37,9 @@ class TSprite(pygame.sprite.Sprite):
         else:
             assert surface is not None
             self.image = surface
+        self.image = to_display_format(self.image)
+        # маска для pygame.sprite.collide_mask, иначе она строится заново на каждой проверке столкновений
+        self.mask = pygame.mask.from_surface(self.image)
 
 
     def change_spite_position(self, speed):

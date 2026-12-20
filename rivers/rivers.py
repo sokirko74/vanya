@@ -1,3 +1,4 @@
+import sys
 from river_sprites import TPrison
 from utils.logging_wrapper import setup_logging
 from utils.racing_wheel import TRacingWheel
@@ -744,6 +745,9 @@ def parse_args():
 
 
 if __name__ == "__main__":
+    # звук двигателя синтезируется в отдельном потоке; чаще переключаем GIL,
+    # чтобы основной цикл игры не задерживал его надолго
+    sys.setswitchinterval(0.001)
     clock = pygame.time.Clock()
     args = parse_args()
 

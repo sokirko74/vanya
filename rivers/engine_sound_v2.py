@@ -119,6 +119,8 @@ class TEngineSoundV2:
         self._rise_speed = self._max_pos / props.get('rise_time_sec', 8.0)    # pos в секунду
         self._fall_speed = self._max_pos / props.get('fall_time_sec', 5.0)
         self._brake_speed = self._max_pos / props.get('brake_time_sec', 1.0)
+        # размер звукового блока: больше - устойчивее к подвисаниям игры, но позже реакция на педаль
+        self._frames_per_buffer = props.get('frames_per_buffer', 2048)
 
         self.idle_speed = 1.0
         self.limit_max_speed = limit_speed
@@ -153,7 +155,8 @@ class TEngineSoundV2:
         for layer in self._layers:
             layer.reset()
         self._running = True
-        self._play_stream = PyAudioRenderStream(self, self.frame_rate, channels=OUTPUT_CHANNELS)
+        self._play_stream = PyAudioRenderStream(self, self.frame_rate, channels=OUTPUT_CHANNELS,
+                                                frames_per_buffer=self._frames_per_buffer)
         self._play_stream.start_stream()
 
     def get_state(self):
