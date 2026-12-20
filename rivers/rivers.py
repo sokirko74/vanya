@@ -373,7 +373,8 @@ class TRiverGame:
         seconds = int(self.sounds.play_sound("car_horn"))
         time.sleep(seconds)
         time.sleep(1)
-        seconds = int(self.sounds.play_sound("rolling_gates_open")) - 4
+        # в режиме --silent длина звука 0, ворота всё равно должны уехать
+        seconds = max(int(self.sounds.play_sound("rolling_gates_open")) - 4, 10)
         step = gates.rect.right / (seconds - 5)
         for i in range(int(seconds)):
             gates.rect.left -= step

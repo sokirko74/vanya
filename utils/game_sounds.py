@@ -31,6 +31,8 @@ class TSounds:
             self.logger.info("birds: {}".format(self._birds))
 
     def set_sound(self, key, path, volume=None):
+        if not self.enable_sounds:
+            return
         if path is None and key in self._sounds:
             del self._sounds[key]
         elif path is not None:
@@ -59,6 +61,8 @@ class TSounds:
         return length
 
     def this_sound_is_playing(self, sound_type):
+        if not self.enable_sounds or sound_type not in self._sounds:
+            return False
         for i in range(pygame.mixer.get_num_channels()):
             channel = pygame.mixer.Channel(i)
             sound = channel.get_sound()

@@ -135,7 +135,7 @@ class BaseCar:
                 self.logger.info("start cold engine")
                 self.sounds.stop_sound("engine_start")
                 length = self.sounds.play_sound("engine_start", loops=0)
-                time.sleep(length - 0.5)
+                time.sleep(max(0.0, length - 0.5))
                 self.engine_sound.start_play_stream()
                 self.engine = True
 
