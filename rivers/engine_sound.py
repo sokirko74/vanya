@@ -40,7 +40,7 @@ def create_engine_sound(log, engine_folder, limit_speed, sounds):
     if version == 2:
         from engine_sound_v2 import TEngineSoundV2
         return TEngineSoundV2(log, engine_folder, limit_speed, sounds)
-    return TEngineSound(log, engine_folder, limit_speed, sounds)
+    return TEngineSound(log, engine_folder, limit_speed-1, sounds)
 
 
 class TEngineSound:
