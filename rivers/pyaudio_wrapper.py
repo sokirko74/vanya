@@ -61,6 +61,7 @@ class PyAudioRenderStream(threading.Thread):
         self._pyaudio = pyaudio.PyAudio()
         self._frame_rate = frame_rate
         self._channels = channels
+        self.underflow_count = 0
         self.stop = False
         self.frames_per_buffer = frames_per_buffer
 
@@ -68,6 +69,9 @@ class PyAudioRenderStream(threading.Thread):
         self.start()
 
     def _gen_audio_callback(self, in_data, frame_count, time_info, status):
+        if status & pyaudio.paOutputUnderflow:
+            # звуковая карта не дождалась блока - слышна пауза
+            self.underflow_count += 1
         return self._parent.render_frames(frame_count).tobytes(), pyaudio.paContinue
 
     def run(self):
@@ -79,7 +83,11 @@ class PyAudioRenderStream(threading.Thread):
                             stream_callback=self._gen_audio_callback,
                             frames_per_buffer=self.frames_per_buffer
                         )
+        reported = 0
         while not self.stop and play_stream.is_active():
             time.sleep(0.1)
+            if self.underflow_count != reported:
+                reported = self.underflow_count
+                self._parent.log.warning("engine sound underflow (audio gap), total {}".format(reported))
         play_stream.close()
         self._pyaudio.terminate()
