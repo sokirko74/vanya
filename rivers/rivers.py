@@ -40,6 +40,9 @@ class TRiverGame:
         self.ambulance_index  = 0
         self.x_change = 0
         self.scroll_remainder = 0.0
+        # клавиши, зажатые на клавиатуре: при подключённом руле они главнее педали газа и угла руля
+        self.keyboard_gas = False
+        self.keyboard_steering = False
 
         if args.full_screen:
             self.screen = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
@@ -515,7 +518,10 @@ class TRiverGame:
             return
         if not self.racing_wheel.is_attached():
             return
-        if self.racing_wheel.is_right_pedal_pressed():
+        if self.keyboard_gas:
+            # стрелка вверх зажата: скоростью управляет клавиатура (как без руля)
+            pass
+        elif self.racing_wheel.is_right_pedal_pressed():
             #self.logger.info("left pedal is on")
             self.increase_speeds()
         else:
@@ -528,7 +534,7 @@ class TRiverGame:
 
         self.racing_wheel.read_wheel_events()
         wheel_angle = self.racing_wheel.get_wheel_angle()
-        if wheel_angle is not None:
+        if wheel_angle is not None and not self.keyboard_steering:
             self.x_change = wheel_angle
         if self.racing_wheel.right_button in self.racing_wheel.pressed_buttons:
             self.racing_wheel.pressed_buttons.remove(self.racing_wheel.right_button)
@@ -563,11 +569,14 @@ class TRiverGame:
                 self.game_over = True
             if event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_LEFT:
+                    self.keyboard_steering = True
                     self.x_change = -self.my_car.horizontal_speed
                 elif event.key == pygame.K_RIGHT:
+                    self.keyboard_steering = True
                     self.x_change = +self.my_car.horizontal_speed
                 elif event.key == pygame.K_UP:
                     self.logger.info("pygame.K_UP")
+                    self.keyboard_gas = True
                     self.increase_speeds()
                 elif event.key == pygame.K_s:
                     self.logger.info("pygame.К_s")
@@ -597,8 +606,10 @@ class TRiverGame:
 
             if event.type == pygame.KEYUP:
                 if event.key == pygame.K_LEFT or event.key == pygame.K_RIGHT:
+                    self.keyboard_steering = False
                     self.x_change = 0
                 elif event.key == pygame.K_UP:
+                    self.keyboard_gas = False
                     self.decrease_speeds()
                 elif event.key == pygame.K_h:
                     self.set_horn_off()
@@ -648,6 +659,8 @@ class TRiverGame:
             self.map_part = None
         self.redraw_background()
         self.scroll_remainder = 0.0
+        self.keyboard_gas = False
+        self.keyboard_steering = False
         self.init_new_map_part()
 
 
