@@ -122,12 +122,20 @@ class TRiverGame:
 
         return c
 
+    def find_bank_with_robber(self) -> TMapPart | None:
+        """Участок с банком, у которого ещё стоит грабитель, и машина подъехала к банку.
+        Смотрим все участки: банк может быть в следующем участке, пока текущий ещё на экране."""
+        for p in self.map_parts:
+            if isinstance(p.car_stop, TBank) and p.car_stop.traveller is not None and \
+                    self.get_car_top() - p.car_stop.rect.top <= 400:
+                return p
+        return None
+
     def init_robber_car(self):
-        if not isinstance(self.map_part.car_stop, TBank):
-            return
-        if self.get_car_top() - self.map_part.car_stop.rect.top > 400:
-            return
         if self.robber_car is not None:
+            return
+        bank_part = self.find_bank_with_robber()
+        if bank_part is None:
             return
 
         self.get_dashboard().chase_bridge_count = 0
@@ -141,10 +149,10 @@ class TRiverGame:
                                   5
                                   )
         self.my_car.use_police_light = True
-        left, _ = self.map_part.car_stop.rect.center
+        left, _ = bank_part.car_stop.rect.center
         self.robber_car.move_car(left, self.finish_top - 100)
         self.sprites.passengers_at_car_stop.empty()
-        self.map_part.kill_passengers()
+        bank_part.kill_passengers()
         self.robber_car.start_warm_engine()
 
     def destroy_robber_car(self, success=True):
