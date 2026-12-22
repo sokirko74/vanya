@@ -6,7 +6,7 @@ from utils.colors import TColors
 from utils.game_sounds import TSounds
 from utils.game_intro import TGameIntro
 from river_sprites import TSprite, TMapPart, TGrannySprite, TRepairStation, TGirlSprite,TGasStation, \
-    TRiverSprites,  THospital, TTownSprite, TBank, TRobberSprite, TForest
+    TRiverSprites,  THospital, TTownSprite, TBank, TRobberSprite, TForest, TCarStop
 from car_dashboard import TCarDashboard
 from vehicles import BaseCar
 from threading import Thread
@@ -422,15 +422,35 @@ class TRiverGame:
         if self.map_part.river.rect.top >= self.height:
             self.go_to_next_map_part()
 
+    def find_map_part_by_car_stop(self, car_stop) -> TMapPart:
+        """Участок, к которому относится остановка. Машина может стоять у города следующего
+        участка, пока текущий (self.map_part) ещё не уехал за нижний край экрана."""
+        for p in self.map_parts:
+            if p.car_stop is car_stop:
+                return p
+        return self.map_part
+
+    def find_car_stop_collision(self):
+        """Остановка (город, заправка, ...), у которой стоит машина. В группе towns есть и пассажиры,
+        ждущие у остановок, - их пропускаем, иначе нажатие рядом с бабушкой ничего не делает."""
+        for sprite in pygame.sprite.spritecollide(self.my_car.sprite, self.sprites.towns, False,
+                                                  collided=pygame.sprite.collide_mask):
+            if isinstance(sprite, TCarStop):
+                return sprite
+        return None
+
     def passenger_gets_on_the_car(self, sprite: TSprite):
         self.sprites.passengers_at_car_stop.empty()
-        self.map_part.car_stop.traveller = None
+        # пассажир больше не ждёт на остановке: иначе участок карты двигал бы его спрайт вместе с картой
+        for p in self.map_parts:
+            if p.car_stop.traveller is sprite:
+                p.car_stop.traveller = None
         self.my_car.add_passenger(sprite)
 
-    def passenger_leaves_car(self, sound_name, success=True):
+    def passenger_leaves_car(self, sound_name, success=True, car_stop=None):
         len = self.sounds.play_sound(sound_name, loops=0)
         time.sleep(len)
-        self.map_part.passenger_goes_to_car_stop(self.my_car.passenger)
+        self.find_map_part_by_car_stop(car_stop).passenger_goes_to_car_stop(self.my_car.passenger)
         self.my_car.remove_passenger()
         if success:
             self.get_dashboard().success_tasks_count += 1
@@ -440,17 +460,17 @@ class TRiverGame:
         self.sounds.play_sound(sound_name, loops=0)
         time.sleep(1)
 
-    def granny_leaves_the_car(self):
+    def granny_leaves_the_car(self, car_stop):
         if self.car_is_ambulance:
             #self.sounds.play_sound('granny_wants_to_hospital')
             pass
-        elif not hasattr(self.map_part.car_stop, "color"):
+        elif not hasattr(car_stop, "color"):
             #it is not a town
             pass
-        elif self.map_part.car_stop.color.color == self.get_granny_in_car_color():
+        elif car_stop.color.color == self.get_granny_in_car_color():
             self.logger.info("granny leaves the car")
             self.door_open()
-            self.passenger_leaves_car("thank")
+            self.passenger_leaves_car("thank", car_stop=car_stop)
         else:
             self.logger.info("granny refuses to leave the car")
             self.door_open()
@@ -505,7 +525,7 @@ class TRiverGame:
         if self.check_gates():
             return
 
-        car_stop = self.my_car.find_collision(self.sprites.towns)
+        car_stop = self.find_car_stop_collision()
         if (self.my_car.car_needs_repair or self.my_car.broken_tires) and isinstance(car_stop, TRepairStation):
             self.my_car.repair_car()
             return
@@ -517,7 +537,7 @@ class TRiverGame:
 
         if isinstance(car_stop, THospital) and self.car_has_passenger():
             self.my_car.stop_engine()
-            self.passenger_leaves_car("hospital")
+            self.passenger_leaves_car("hospital", car_stop=car_stop)
             self.my_car = self.saved_my_car
             self.my_car.start_warm_engine()
             if self.robber_car:
@@ -537,7 +557,7 @@ class TRiverGame:
             self.passenger_gets_on_the_car(passenger_at_car_stop)
 
         elif car_stop and self.car_has_granny() and is_town:
-            self.granny_leaves_the_car()
+            self.granny_leaves_the_car(car_stop)
         elif car_stop and isinstance(car_stop, TForest):
             self.bird_sings()
         elif car_stop and self.car_has_girl():
@@ -552,10 +572,10 @@ class TRiverGame:
             self.logger.info("robber goes to the prison")
             if isinstance(car_stop, TPrison):
                 self.my_car.stop_engine()
-                self.passenger_leaves_car("prison_gate")
+                self.passenger_leaves_car("prison_gate", car_stop=car_stop)
                 self.my_car.start_warm_engine()
             else:
-                self.passenger_leaves_car("lets_robber", False)
+                self.passenger_leaves_car("lets_robber", False, car_stop=car_stop)
         elif not self.my_car.engine and not self.get_dashboard().is_on_alarm and self.get_dashboard().map_parts_count == 0:
             self.door_open()
 
