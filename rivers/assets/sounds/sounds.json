@@ -91,8 +91,7 @@
   },
   "pump": {
     "volume": 1
-  }
-  ,
+  },
   "welding": {
     "volume": 1
   },
@@ -102,10 +101,13 @@
   "gates_accident": {
     "volume": 1.0
   },
-  "rolling_gates_open":{
+  "rolling_gates_open": {
     "volume": 0.8
   },
-  "car_horn":{
+  "car_horn": {
     "volume": 1.0
+  },
+  "rear": {
+    "volume": 0.6
   }
-  }
+}

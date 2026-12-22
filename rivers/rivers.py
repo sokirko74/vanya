@@ -20,6 +20,8 @@ import random
 import logging
 
 SOUNDS_DIR = os.path.join(os.path.dirname(__file__), "assets", 'sounds')
+# предыдущий участок снова становится текущим, когда его река поднимется на столько пикселей над нижним краем экрана
+REVERSE_PART_SWITCH_HYSTERESIS = 200
 
 
 class TRiverGame:
@@ -58,8 +60,28 @@ class TRiverGame:
         self.saved_my_car = None
         self.robber_car = None
 
-        self.map_part: TMapPart = None
-        self.map_part_next = None
+        # участки карты снизу вверх: предыдущий (если есть), текущий, следующий (и, после заднего хода, ещё один)
+        self.map_parts: list[TMapPart] = list()
+        self.cur_part_index = 0
+        self.reset_reverse_state()
+
+    @property
+    def map_part(self) -> TMapPart | None:
+        if not self.map_parts:
+            return None
+        return self.map_parts[self.cur_part_index]
+
+    @property
+    def map_part_next(self) -> TMapPart | None:
+        if self.cur_part_index + 1 < len(self.map_parts):
+            return self.map_parts[self.cur_part_index + 1]
+        return None
+
+    def reset_reverse_state(self):
+        self.reverse_mode = False        # задний ход включён (тормоз нажат, когда машина стояла)
+        self.reverse_at_limit = False    # доехали задом до начала предыдущего участка
+        self.rear_sound_on = False
+        self.prev_wheel_brake = False
 
     def get_car_top(self):
         return self.my_car.sprite.rect.top
@@ -264,7 +286,7 @@ class TRiverGame:
 
 
     def _create_next_map_part(self):
-        mp = TMapPart(self.screen, -self.height, self.args.bridge_width, self.road_width,
+        mp = TMapPart(self.screen, self.map_part.river.rect.top - self.height, self.args.bridge_width, self.road_width,
                                       self.map_part.bridge.rect, self.args.girl_probability)
         if self.car_is_ambulance and random.random() < 0.8:
             mp.generate_hospital()
@@ -290,47 +312,115 @@ class TRiverGame:
                 mp.generate_town(gen_granny)
         return mp
 
-    def init_new_map_part(self):
-        self.logger.debug("init_new_map_part")
-        if self.map_part is not None:
-            self.map_part.destroy_sprites()
-            self.map_part = self.map_part_next
-        else:
-            #first time
-            dummy_rct = pygame.Rect(self.my_car.sprite.rect.center[0] - self.args.bridge_width/2,
-                                    self.get_car_top(), self.args.bridge_width, 10)
-            self.map_part = TMapPart(self.screen, 0, self.args.bridge_width, self.road_width, dummy_rct, self.args.girl_probability)
-            self.map_part.generate_town(True)
-            pygame.draw.rect(self.screen, TColors.white, dummy_rct)
-
-        self.map_part_next = self._create_next_map_part()
-        self.sprites.update_spites(self.map_part)
-        self.sprites.update_spites(self.map_part_next)
+    def init_first_map_part(self):
+        dummy_rct = pygame.Rect(self.my_car.sprite.rect.center[0] - self.args.bridge_width/2,
+                                self.get_car_top(), self.args.bridge_width, 10)
+        first = TMapPart(self.screen, 0, self.args.bridge_width, self.road_width, dummy_rct, self.args.girl_probability)
+        first.generate_town(True)
+        self.map_parts = [first]
+        self.cur_part_index = 0
+        self.sprites.update_spites(first)
+        self._ensure_next_map_part()
         self.logger.info(self.map_part.get_descr())
 
-    def change_obstacle_positions(self):
-        if self.map_part is not None:
-            speed = self.my_car.get_speed()
-            if speed > 0:
-                # pygame.Rect хранит целые координаты и отбрасывает дробную часть к нулю,
-                # поэтому спрайты с отрицательным top ехали бы быстрее, чем с положительным,
-                # и следующий участок карты наезжал бы на текущий. Копим дробную часть
-                # и сдвигаем все спрайты на одно и то же целое число пикселей.
-                self.scroll_remainder += speed
-                delta = int(self.scroll_remainder)
-                self.scroll_remainder -= delta
-                if delta > 0:
-                    self.map_part.change_spite_position(delta)
-                    self.map_part_next.change_spite_position(delta)
-            is_map_part_finished = self.map_part.river.rect.top >= self.height
+    def destroy_map_parts(self):
+        for p in self.map_parts:
+            p.destroy_sprites()
+        self.map_parts = list()
+        self.cur_part_index = 0
 
-            if is_map_part_finished:
-                if not self.map_part.river.collided:
-                    self.car_bridge_success_event()
-                if not self.my_car.pass_map_part():
-                    self.draw_game_intro("Нет бензина!")
-                    return
-                self.init_new_map_part()
+    def _ensure_next_map_part(self):
+        if self.map_part_next is None:
+            mp = self._create_next_map_part()
+            self.map_parts.append(mp)
+            self.sprites.update_spites(mp)
+
+    def go_to_next_map_part(self):
+        """Текущий участок уехал за нижний край экрана."""
+        passed = self.map_part
+        if not passed.passed:
+            # очки и бензин - только при первом проезде (после заднего хода участок проезжается ещё раз)
+            passed.passed = True
+            if not passed.river.collided:
+                self.car_bridge_success_event()
+            if not self.my_car.pass_map_part():
+                self.draw_game_intro("Нет бензина!")
+                return
+        self.cur_part_index += 1
+        # храним только один предыдущий участок - дальше задний ход не пускает
+        while self.cur_part_index > 1:
+            self.map_parts.pop(0).destroy_sprites()
+            self.cur_part_index -= 1
+        self._ensure_next_map_part()
+        self.logger.info(self.map_part.get_descr())
+
+    def go_to_prev_map_part(self):
+        self.cur_part_index -= 1
+        self.logger.info("reverse: back to previous map part, {}".format(self.map_part.get_descr()))
+
+    def scroll_map(self, amount):
+        """Сдвигает все участки карты вниз (amount > 0, едем вперёд) или вверх (amount < 0, задний ход).
+        pygame.Rect хранит целые координаты и отбрасывает дробную часть к нулю, поэтому
+        дробную часть копим отдельно и сдвигаем все спрайты на одно и то же целое число пикселей."""
+        self.scroll_remainder += amount
+        delta = int(self.scroll_remainder)
+        self.scroll_remainder -= delta
+        if delta != 0:
+            for p in self.map_parts:
+                p.change_spite_position(delta)
+        return delta
+
+    def get_reverse_allowed_distance(self):
+        """Насколько ещё можно отъехать назад: до начала предыдущего участка
+        (его нижний край - у нижнего края экрана), а в начале игры - до стартовой позиции."""
+        base = self.map_parts[self.cur_part_index - 1] if self.cur_part_index > 0 else self.map_part
+        return max(0, base.river.rect.top)
+
+    def is_reversing(self):
+        return self.reverse_mode and self.my_car.engine and not self.game_paused
+
+    def set_reverse_mode(self, value):
+        if value == self.reverse_mode:
+            return
+        self.logger.info("reverse gear {}".format("on" if value else "off"))
+        self.reverse_mode = value
+        self.reverse_at_limit = False
+
+    def reverse_step(self):
+        allowed = self.get_reverse_allowed_distance()
+        if allowed <= 0:
+            if not self.reverse_at_limit:
+                self.logger.info("reverse: limit reached, stop")
+                self.reverse_at_limit = True
+                self.sounds.play_sound("brakes", loops=0)
+            return
+        self.reverse_at_limit = False
+        self.scroll_map(-min(self.args.reverse_speed, allowed))
+        if self.cur_part_index > 0 and \
+                self.map_parts[self.cur_part_index - 1].river.rect.top < self.height - REVERSE_PART_SWITCH_HYSTERESIS:
+            self.go_to_prev_map_part()
+
+    def update_reverse_sound(self):
+        should_play = self.is_reversing() and not self.reverse_at_limit
+        if should_play and not self.rear_sound_on:
+            self.sounds.play_sound("rear", loops=-1)
+            self.rear_sound_on = True
+        elif not should_play and self.rear_sound_on:
+            self.sounds.stop_sound("rear")
+            self.rear_sound_on = False
+        self.get_dashboard().is_reverse = self.is_reversing()
+
+    def change_obstacle_positions(self):
+        if self.map_part is None:
+            return
+        if self.is_reversing():
+            self.reverse_step()
+            return
+        speed = self.my_car.get_speed()
+        if speed > 0:
+            self.scroll_map(speed)
+        if self.map_part.river.rect.top >= self.height:
+            self.go_to_next_map_part()
 
     def passenger_gets_on_the_car(self, sprite: TSprite):
         self.sprites.passengers_at_car_stop.empty()
@@ -523,13 +613,20 @@ class TRiverGame:
             pass
         elif self.racing_wheel.is_right_pedal_pressed():
             #self.logger.info("left pedal is on")
+            self.set_reverse_mode(False)
             self.increase_speeds()
         else:
             #self.logger.info("left pedal is off    ")
             self.decrease_speeds()
 
-        if self.racing_wheel.is_left_pedal_pressed():
-            #self.logger.info("right pedal is on")
+        brake = self.racing_wheel.is_left_pedal_pressed()
+        if brake and not self.prev_wheel_brake and self.my_car.engine and self.my_car.get_speed() == 0:
+            # тормоз нажат, когда машина уже стоит - задний ход, пока педаль нажата
+            self.set_reverse_mode(True)
+        elif not brake and self.prev_wheel_brake:
+            self.set_reverse_mode(False)
+        self.prev_wheel_brake = brake
+        if brake and not self.reverse_mode:
             self.my_car.use_brakes()
 
         self.racing_wheel.read_wheel_events()
@@ -577,6 +674,7 @@ class TRiverGame:
                 elif event.key == pygame.K_UP:
                     self.logger.info("pygame.K_UP")
                     self.keyboard_gas = True
+                    self.set_reverse_mode(False)
                     self.increase_speeds()
                 elif event.key == pygame.K_s:
                     self.logger.info("pygame.К_s")
@@ -592,7 +690,10 @@ class TRiverGame:
                     self.logger.info("pygame.К_e")
                     self.my_car.toggle_engine()
                 elif event.key == pygame.K_DOWN:
-                    self.my_car.use_brakes()
+                    if self.my_car.engine and self.my_car.get_speed() == 0:
+                        self.set_reverse_mode(True)
+                    else:
+                        self.my_car.use_brakes()
                 elif event.key == pygame.K_ESCAPE:
                     self.draw_game_intro()
                 elif event.key == pygame.K_SPACE:
@@ -611,6 +712,8 @@ class TRiverGame:
                 elif event.key == pygame.K_UP:
                     self.keyboard_gas = False
                     self.decrease_speeds()
+                elif event.key == pygame.K_DOWN:
+                    self.set_reverse_mode(False)
                 elif event.key == pygame.K_h:
                     self.set_horn_off()
 
@@ -654,14 +757,13 @@ class TRiverGame:
         self.game_over = False
         self.my_car = self.create_my_car()
         self.sprites.clear_groups()
-        if self.map_part is not None:
-            self.map_part.destroy_sprites()
-            self.map_part = None
+        self.destroy_map_parts()
         self.redraw_background()
         self.scroll_remainder = 0.0
         self.keyboard_gas = False
         self.keyboard_steering = False
-        self.init_new_map_part()
+        self.reset_reverse_state()
+        self.init_first_map_part()
 
 
     def update_robber_car_position(self):
@@ -699,6 +801,7 @@ class TRiverGame:
             self.move_horizontally()
             if not self.game_paused:
                 self.change_obstacle_positions()
+            self.update_reverse_sound()
             self.check_finish()
             self.check_all_collisions()
             self.redraw_all()
@@ -752,6 +855,8 @@ def parse_args():
     parser.add_argument("--bank-prob", default=0.05, type=float)
     parser.add_argument("--forest-prob", default=0.03, type=float)
     parser.add_argument("--gates-prob", default=0.03, type=float)
+    parser.add_argument("--reverse-speed", default=3, type=float,
+                        help="reverse speed (pixels per frame); forward speed is up to --max-car-speed-limit")
     parser.add_argument("--left-pedal-level", default=None, type=int,
                         help="overrides left_pedal.threshold from joystick config")
 

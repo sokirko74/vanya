@@ -12,6 +12,7 @@ class TCarDashboard:
         self.bridge_passing_count = 0
         self.success_tasks_count = 0
         self.map_parts_count = 0
+        self.is_reverse = False
         self.font = pygame.font.SysFont(None, 30)
         self.red_lamp_font = pygame.font.SysFont(None, 230)
         self.is_on_alarm = True
@@ -50,6 +51,7 @@ class TCarDashboard:
             ("tires", (not broken_tires)),
             ("passengers", passengers),
             ("gates", self.gates_accident_count),
+            ("reverse", self.is_reverse),
         ]
         y = 0
         for title, value in params:

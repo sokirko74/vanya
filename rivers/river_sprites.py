@@ -214,6 +214,7 @@ class TMapPart:
         anchor2 = (prev_bridge_rect.left + bridge_width / 2 - road_width, prev_bridge_rect.top)
         self.road = TRoadSprite(screen, anchor1, anchor2)
         self.car_stop: TCarStop | None = None
+        self.passed = False     # участок уже проезжали вперёд (очки и бензин считаются один раз)
 
 
     def generate_town(self, generate_passenger: bool):
@@ -252,6 +253,8 @@ class TMapPart:
         self.bridge = None
         self.road.kill()
         self.road = None
+        if self.car_stop.traveller is not None:
+            self.car_stop.traveller.kill()
         self.car_stop.kill()
         self.car_stop: TCarStop|None = None
 
