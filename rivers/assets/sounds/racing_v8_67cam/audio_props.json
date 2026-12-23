@@ -44,6 +44,6 @@
   "volume": 0.8,
   "frames_per_buffer": 2048,
   "engine_start": {
-    "path": "../engine_start_volga_v8.wav"
+    "path": "start.wav"
   }
 }
