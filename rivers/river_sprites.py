@@ -6,6 +6,7 @@ from utils.colors import TColors
 import pygame
 import os
 import random
+import numpy as np
 
 
 def to_display_format(surface):
@@ -71,9 +72,25 @@ class TRoadSprite(TSprite):
         srf.fill(TSprite.BACKGROUND_COLOR)
         #pygame.draw.rect(srf, TColors.white,   min(x1, x2) + abs(x1-x2)/2  pygame.Rect(1,1, rct.width-2, rct.top-2), width=1 )
         draw_road(srf, x1-rct.left, y1-rct.top, x2-rct.left, y2-rct.top, width=road_width)
+        # для каждой строки картинки - где в ней дорога (белые пиксели): нужно для звука гравия на обочине
+        white = (pygame.surfarray.array3d(srf) == 255).all(axis=2)     # [x, y]
+        has_road = white.any(axis=0)
+        self.road_row_min = np.where(has_road, white.argmax(axis=0), -1)
+        self.road_row_max = np.where(has_road, white.shape[0] - 1 - white[::-1].argmax(axis=0), -1)
         self.car_stop_position = (min(x1, x2) + abs(x1 - x2) / 2, min(y1, y2) + abs(y1 - y2) / 2)
         self.granny_position = (self.car_stop_position[0] + 50, self.car_stop_position[1] - 75)
         super().__init__(screen, None, rct, surface=srf)
+
+    def distance_from_road(self, x, y):
+        """Расстояние по горизонтали от точки экрана до дороги; None, если на этой высоте дороги нет."""
+        row = int(y) - self.rect.top
+        if row < 0 or row >= len(self.road_row_min) or self.road_row_min[row] < 0:
+            return None
+        left = self.rect.left + self.road_row_min[row]
+        right = self.rect.left + self.road_row_max[row]
+        if left <= x <= right:
+            return 0
+        return min(abs(x - left), abs(x - right))
 
 
 class TTownColor:

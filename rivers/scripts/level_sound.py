@@ -48,9 +48,13 @@ def main():
     parser.add_argument("--output", required=True)
     parser.add_argument("--target-rms", type=float, default=0.12)
     parser.add_argument("--no-loop", dest='loop', default=True, action="store_false")
+    parser.add_argument("--start", type=float, default=None, help="взять отрезок исходника с этой секунды")
+    parser.add_argument("--end", type=float, default=None, help="... до этой секунды")
     args = parser.parse_args()
 
     y, sr = soundfile.read(args.input, dtype='float64')
+    if args.start is not None or args.end is not None:
+        y = y[int((args.start or 0) * sr): None if args.end is None else int(args.end * sr)]
     y = trim_silence(y, sr)
     y = level_volume(y, sr)
     if args.loop:

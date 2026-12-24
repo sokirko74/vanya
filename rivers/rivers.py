@@ -409,6 +409,34 @@ class TRiverGame:
                 self.map_parts[self.cur_part_index - 1].river.rect.top < self.height - REVERSE_PART_SWITCH_HYSTERESIS:
             self.go_to_prev_map_part()
 
+    def get_distance_from_road(self):
+        """Насколько центр машины отъехал от дороги (по горизонтали). Мост - тоже дорога."""
+        x, y = self.my_car.sprite.rect.center
+        for p in self.map_parts:
+            d = p.road.distance_from_road(x, y)
+            if d is not None:
+                return d
+            if p.river.rect.top <= y < p.river.rect.bottom:
+                b = p.bridge.rect
+                return 0 if b.left <= x <= b.right else min(abs(x - b.left), abs(x - b.right))
+        return 0
+
+    def update_roadside_sound(self):
+        """Звук гравия: тем громче, чем дальше машина от дороги; только когда машина едет."""
+        moving = self.my_car.get_speed() > 0 or (self.is_reversing() and not self.reverse_at_limit)
+        distance = self.get_distance_from_road()
+        level = (distance - self.args.roadside_free_distance) / \
+                (self.args.roadside_full_distance - self.args.roadside_free_distance)
+        level = min(1.0, max(0.0, level)) if moving and not self.game_paused else 0.0
+        self.roadside_level = level
+        self.get_dashboard().roadside = round(level, 2)
+        if level > 0:
+            if not self.sounds.this_sound_is_playing("roadside"):
+                self.sounds.play_sound("roadside", loops=-1)
+            self.sounds.set_relative_volume("roadside", level)
+        elif self.sounds.this_sound_is_playing("roadside"):
+            self.sounds.stop_sound("roadside")
+
     def update_reverse_sound(self):
         should_play = self.is_reversing() and not self.reverse_at_limit
         if should_play and not self.rear_sound_on:
@@ -831,6 +859,7 @@ class TRiverGame:
             if not self.game_paused:
                 self.change_obstacle_positions()
             self.update_reverse_sound()
+            self.update_roadside_sound()
             self.check_finish()
             self.check_all_collisions()
             self.redraw_all()
@@ -884,6 +913,10 @@ def parse_args():
     parser.add_argument("--bank-prob", default=0.05, type=float)
     parser.add_argument("--forest-prob", default=0.03, type=float)
     parser.add_argument("--gates-prob", default=0.03, type=float)
+    parser.add_argument("--roadside-free-distance", default=40, type=float,
+                        help="gravel sound starts when the car center is this far (pixels) from the road")
+    parser.add_argument("--roadside-full-distance", default=300, type=float,
+                        help="gravel sound is at full volume this far (pixels) from the road")
     parser.add_argument("--reverse-speed", default=3, type=float,
                         help="reverse speed (pixels per frame); forward speed is up to --max-car-speed-limit")
     parser.add_argument("--left-pedal-level", default=None, type=int,

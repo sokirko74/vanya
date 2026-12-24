@@ -11,6 +11,7 @@ class TSounds:
         self.enable_sounds = enable_sounds
         self.logger = logger
         self._sounds = dict()
+        self._base_volumes = dict()
         self._birds = list()
 
         if self.enable_sounds:
@@ -21,6 +22,7 @@ class TSounds:
                     sound = pygame.mixer.Sound(path)
                     sound.set_volume(v['volume'])
                     self._sounds[k] = sound
+                    self._base_volumes[k] = v['volume']
             bird_dir = os.path.join(sounds_dir, "birds")
             for f in os.listdir(bird_dir):
                 if f.endswith('.wav'):
@@ -40,6 +42,12 @@ class TSounds:
             if volume is not None:
                 sound.set_volume(volume)
             self._sounds[key] = sound
+
+    def set_relative_volume(self, key, factor):
+        """Громкость звука = громкость из sounds.json * factor (0..1)."""
+        if not self.enable_sounds or key not in self._sounds:
+            return
+        self._sounds[key].set_volume(self._base_volumes.get(key, 1.0) * factor)
 
     def has_sound(self, key):
         return key in self._sounds and self._sounds[key]
