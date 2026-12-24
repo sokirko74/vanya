@@ -149,6 +149,7 @@ class TEngineSoundV2:
     def start_play_stream(self):
         from pyaudio_wrapper import PyAudioRenderStream
         self.log.debug('start engine sound v2')
+        self.stop_engine()      # не больше одного потока звука на двигатель
         self._pos = 0.0
         self._direction = 0
         self._engine_state = TEngineState.engine_stable

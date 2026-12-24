@@ -59,7 +59,9 @@ class BaseCar:
         new_engine_sound = create_engine_sound(self.logger, folder, self.max_car_speed_limit + 1, self.sounds)
         old_engine_sound = self.engine_sound
         self.engine_sound = new_engine_sound
-        if start_playing:
+        # звук играет, только если двигатель заведён; иначе он запустится при заводе двигателя,
+        # а при ремонте заглушенной машины получалось два звука одного двигателя
+        if start_playing and self.engine:
             self.engine_sound.start_play_stream()
         if old_engine_sound is not None:
             old_engine_sound.stop_engine()

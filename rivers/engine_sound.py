@@ -87,6 +87,7 @@ class TEngineSound:
 
     def start_play_stream(self):
         self.log.debug('start engine sound')
+        self.stop_engine()      # не больше одного потока звука на двигатель
         self._play_stream = PyAudioStreamWrapper(self, self.orig_frame_rate)
         self.set_idling_state()
         self._play_stream.start_stream()
