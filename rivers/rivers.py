@@ -421,12 +421,24 @@ class TRiverGame:
                 return 0 if b.left <= x <= b.right else min(abs(x - b.left), abs(x - b.right))
         return 0
 
+    def get_roadside_distances(self):
+        """С какого расстояния от края дороги слышен гравий и где он на полной громкости.
+        По умолчанию гравий начинается, когда центр машины отъехал от середины дороги на полмоста:
+        дальше машина промахивается мимо моста."""
+        free = self.args.roadside_free_distance
+        if free is None:
+            free = self.args.bridge_width / 2 - self.road_width / 2
+        full = self.args.roadside_full_distance
+        if full is None:
+            full = free + 260
+        return free, full
+
     def update_roadside_sound(self):
         """Звук гравия: тем громче, чем дальше машина от дороги; только когда машина едет."""
         moving = self.my_car.get_speed() > 0 or (self.is_reversing() and not self.reverse_at_limit)
         distance = self.get_distance_from_road()
-        level = (distance - self.args.roadside_free_distance) / \
-                (self.args.roadside_full_distance - self.args.roadside_free_distance)
+        free, full = self.get_roadside_distances()
+        level = (distance - free) / (full - free)
         level = min(1.0, max(0.0, level)) if moving and not self.game_paused else 0.0
         self.roadside_level = level
         self.get_dashboard().roadside = round(level, 2)
@@ -913,10 +925,12 @@ def parse_args():
     parser.add_argument("--bank-prob", default=0.05, type=float)
     parser.add_argument("--forest-prob", default=0.03, type=float)
     parser.add_argument("--gates-prob", default=0.03, type=float)
-    parser.add_argument("--roadside-free-distance", default=40, type=float,
-                        help="gravel sound starts when the car center is this far (pixels) from the road")
-    parser.add_argument("--roadside-full-distance", default=300, type=float,
-                        help="gravel sound is at full volume this far (pixels) from the road")
+    parser.add_argument("--roadside-free-distance", default=None, type=float,
+                        help="gravel sound starts when the car center is this far (pixels) from the road edge, "
+                             "default: half of the bridge from the road center")
+    parser.add_argument("--roadside-full-distance", default=None, type=float,
+                        help="gravel sound is at full volume this far (pixels) from the road edge, "
+                             "default: 260 pixels further than --roadside-free-distance")
     parser.add_argument("--reverse-speed", default=3, type=float,
                         help="reverse speed (pixels per frame); forward speed is up to --max-car-speed-limit")
     parser.add_argument("--left-pedal-level", default=None, type=int,
