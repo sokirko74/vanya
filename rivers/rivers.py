@@ -316,7 +316,8 @@ class TRiverGame:
                 mp.generate_gates()
             else:
                 assert t == "town"
-                gen_granny = not self.car_has_passenger() and random.random() < self.args.passenger_at_stop_prob and not self.map_part.has_passengers()
+                # пассажир не появляется, пока в машине кто-то едет; город впереди с пассажиром не мешает
+                gen_granny = not self.car_has_passenger() and random.random() < self.args.passenger_at_stop_prob
                 mp.generate_town(gen_granny)
         return mp
 
