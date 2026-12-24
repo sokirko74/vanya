@@ -1,4 +1,5 @@
 import sys
+import string
 from river_sprites import TPrison
 from utils.logging_wrapper import setup_logging
 from utils.racing_wheel import TRacingWheel
@@ -20,6 +21,16 @@ import random
 import logging
 
 SOUNDS_DIR = os.path.join(os.path.dirname(__file__), "assets", 'sounds')
+# буквенные клавиши по физическому положению на клавиатуре: в русской раскладке
+# клавиша F даёт символ "а", и сравнение event.key == pygame.K_f не срабатывает
+LETTER_SCANCODES = {getattr(pygame, 'KSCAN_' + c): getattr(pygame, 'K_' + c.lower()) for c in string.ascii_uppercase}
+
+
+def layout_independent_key(event):
+    key = LETTER_SCANCODES.get(getattr(event, 'scancode', None))
+    return key if key is not None else event.key
+
+
 # предыдущий участок снова становится текущим, когда его река поднимется на столько пикселей над нижним краем экрана
 REVERSE_PART_SWITCH_HYSTERESIS = 200
 
@@ -733,57 +744,59 @@ class TRiverGame:
             #self.logger.debug('event = {}'.format(event))
             if event.type == pygame.QUIT:
                 self.game_over = True
+            if event.type in (pygame.KEYDOWN, pygame.KEYUP):
+                key = layout_independent_key(event)
             if event.type == pygame.KEYDOWN:
-                if event.key == pygame.K_LEFT:
+                if key == pygame.K_LEFT:
                     self.keyboard_steering = True
                     self.x_change = -self.my_car.horizontal_speed
-                elif event.key == pygame.K_RIGHT:
+                elif key == pygame.K_RIGHT:
                     self.keyboard_steering = True
                     self.x_change = +self.my_car.horizontal_speed
-                elif event.key == pygame.K_UP:
+                elif key == pygame.K_UP:
                     self.logger.info("pygame.K_UP")
                     self.keyboard_gas = True
                     self.set_reverse_mode(False)
                     self.increase_speeds()
-                elif event.key == pygame.K_s:
+                elif key == pygame.K_s:
                     self.logger.info("pygame.К_s")
                     self.set_alarm_on()
-                elif event.key == pygame.K_i:
+                elif key == pygame.K_i:
                     self.my_car.switch_siren()
-                elif event.key == pygame.K_h:
+                elif key == pygame.K_h:
                     self.set_horn_on()
-                elif event.key == pygame.K_f:
+                elif key == pygame.K_f:
                     self.logger.info("pygame.К_f")
                     self.set_alarm_off()
-                elif event.key == pygame.K_e:
+                elif key == pygame.K_e:
                     self.logger.info("pygame.К_e")
                     self.my_car.toggle_engine()
-                elif event.key == pygame.K_DOWN:
+                elif key == pygame.K_DOWN:
                     if self.my_car.engine and self.my_car.get_speed() == 0:
                         self.set_reverse_mode(True)
                     else:
                         self.my_car.use_brakes()
-                elif event.key == pygame.K_ESCAPE:
+                elif key == pygame.K_ESCAPE:
                     self.draw_game_intro()
-                elif event.key == pygame.K_SPACE:
+                elif key == pygame.K_SPACE:
                     self.game_paused = not self.game_paused
-                elif event.key == pygame.K_o:
+                elif key == pygame.K_o:
                     self.on_press_main_user_button()
-                elif event.key == pygame.K_F1:
+                elif key == pygame.K_F1:
                     self.racing_wheel.save_wheel_center()
-                elif event.key == pygame.K_F2:
+                elif key == pygame.K_F2:
                     self.door_open()
 
             if event.type == pygame.KEYUP:
-                if event.key == pygame.K_LEFT or event.key == pygame.K_RIGHT:
+                if key == pygame.K_LEFT or key == pygame.K_RIGHT:
                     self.keyboard_steering = False
                     self.x_change = 0
-                elif event.key == pygame.K_UP:
+                elif key == pygame.K_UP:
                     self.keyboard_gas = False
                     self.decrease_speeds()
-                elif event.key == pygame.K_DOWN:
+                elif key == pygame.K_DOWN:
                     self.set_reverse_mode(False)
-                elif event.key == pygame.K_h:
+                elif key == pygame.K_h:
                     self.set_horn_off()
 
 
