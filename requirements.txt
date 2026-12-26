@@ -13,3 +13,4 @@ scipy
 evdev
 librosa
 pyaudio
+pytest
