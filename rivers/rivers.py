@@ -31,6 +31,8 @@ def layout_independent_key(event):
     return key if key is not None else event.key
 
 
+# с какой скорости (пикселей за кадр) звук обочины звучит в полную силу; медленнее - тише
+ROADSIDE_FULL_VOLUME_SPEED = 2.0
 # предыдущий участок снова становится текущим, когда его река поднимется на столько пикселей над нижним краем экрана
 REVERSE_PART_SWITCH_HYSTERESIS = 200
 
@@ -278,10 +280,10 @@ class TRiverGame:
     def my_car_has_robber(self):
         return self.my_car.passenger and isinstance(self.my_car.passenger, TRobberSprite)
 
-    def get_bank_probability(self):
+    def get_bank_probability(self, prev_part):
         if self.robber_car is not None:
             return 0
-        if isinstance(self.map_part.car_stop, TBank):
+        if isinstance(prev_part.car_stop, TBank):
             return 0
         if self.get_car_top() < self.finish_top + 150:
             return 0
@@ -289,11 +291,11 @@ class TRiverGame:
                 return 0
         return self.args.bank_prob
 
-    def get_random_car_stop_type(self):
+    def get_random_car_stop_type(self, prev_part):
         r = random.random()
         weights  = [
                 (self.args.forest_prob, "forest"),
-                (self.get_bank_probability(), "bank"),
+                (self.get_bank_probability(prev_part), "bank"),
                 (self.args.gates_prob, "gates"),
             ]
         s = 0
@@ -307,6 +309,12 @@ class TRiverGame:
     def _create_next_map_part(self):
         mp = TMapPart(self.screen, self.map_part.river.rect.top - self.height, self.args.bridge_width, self.road_width,
                                       self.map_part.bridge.rect, self.args.girl_probability)
+        self._generate_car_stop(mp, self.map_part)
+        return mp
+
+    def _generate_car_stop(self, mp: TMapPart, prev_part: TMapPart):
+        """Выбирает, что будет на участке mp (город, заправка, тюрьма, ...), по состоянию машины;
+        prev_part - участок перед ним."""
         if self.car_is_ambulance and random.random() < 0.8:
             mp.generate_hospital()
         elif self.my_car.should_generate_gas_station():
@@ -315,10 +323,10 @@ class TRiverGame:
             mp.generate_prison()
         elif self.my_car.car_needs_repair and random.random() > 0.4:
             mp.generate_repair_station()
-        elif self.my_car.broken_tires and random.random() > 0.4 and not isinstance(self.map_part.car_stop, TRepairStation):
+        elif self.my_car.broken_tires and random.random() > 0.4 and not isinstance(prev_part.car_stop, TRepairStation):
             mp.generate_repair_station()
         else:
-            t = self.get_random_car_stop_type()
+            t = self.get_random_car_stop_type(prev_part)
             if t == "forest":
                 mp.generate_forest()
             elif t == "bank":
@@ -330,7 +338,22 @@ class TRiverGame:
                 # пассажир не появляется, пока в машине кто-то едет; город впереди с пассажиром не мешает
                 gen_granny = not self.car_has_passenger() and random.random() < self.args.passenger_at_stop_prob
                 mp.generate_town(gen_granny)
-        return mp
+
+    def regenerate_car_stop_after(self, car_stop):
+        """После действия в городе (взяли бабушку, сдали грабителя, заправились, ...) остановку
+        следующего участка выбираем заново по новому состоянию машины: например, чтобы после тюрьмы
+        не было второй тюрьмы. Река, мост и дорога остаются на месте; следующая остановка
+        в это время за верхним краем экрана."""
+        part = self.find_map_part_by_car_stop(car_stop)
+        idx = self.map_parts.index(part)
+        if idx + 1 >= len(self.map_parts):
+            return      # следующего участка ещё нет - он и так будет создан по новому состоянию
+        following = self.map_parts[idx + 1]
+        old = following.get_descr()
+        following.remove_car_stop()
+        self._generate_car_stop(following, part)
+        self.sprites.update_spites(following)
+        self.logger.info("next car stop regenerated: {} -> {}".format(old, following.get_descr()))
 
     def init_first_map_part(self):
         dummy_rct = pygame.Rect(self.my_car.sprite.rect.center[0] - self.args.bridge_width/2,
@@ -444,13 +467,23 @@ class TRiverGame:
             full = free + 260
         return free, full
 
+    def stop_roadside_sound(self):
+        self.roadside_level = 0.0
+        if self.sounds.this_sound_is_playing("roadside"):
+            self.sounds.stop_sound("roadside")
+
     def update_roadside_sound(self):
-        """Звук гравия: тем громче, чем дальше машина от дороги; только когда машина едет."""
-        moving = self.my_car.get_speed() > 0 or (self.is_reversing() and not self.reverse_at_limit)
+        """Звук обочины: тем громче, чем дальше машина от дороги и чем быстрее едет; на месте - тишина."""
+        if self.is_reversing() and not self.reverse_at_limit:
+            speed = self.args.reverse_speed
+        else:
+            speed = self.my_car.get_speed()
         distance = self.get_distance_from_road()
         free, full = self.get_roadside_distances()
-        level = (distance - free) / (full - free)
-        level = min(1.0, max(0.0, level)) if moving and not self.game_paused else 0.0
+        level = min(1.0, max(0.0, (distance - free) / (full - free)))
+        level *= min(1.0, max(0.0, speed / ROADSIDE_FULL_VOLUME_SPEED))
+        if self.game_paused:
+            level = 0.0
         self.roadside_level = level
         self.get_dashboard().roadside = round(level, 2)
         if level > 0:
@@ -574,7 +607,21 @@ class TRiverGame:
         time.sleep(2)
         self.get_dashboard().door_open_count += 1
 
+    def get_car_state(self):
+        car = self.my_car
+        return (id(car), id(car.passenger) if car.passenger is not None else None, self.car_is_ambulance,
+                car.fuel_volume, car.car_needs_repair, car.broken_tires)
+
     def on_press_main_user_button(self):
+        # действия ниже ждут (тормоз, дверь, звуки) и игра в это время не обновляется
+        self.stop_roadside_sound()
+        state_before = self.get_car_state()
+        car_stop = self.find_car_stop_collision()
+        self._main_user_button_action()
+        if car_stop is not None and self.get_car_state() != state_before:
+            self.regenerate_car_stop_after(car_stop)
+
+    def _main_user_button_action(self):
         if self.my_car.get_speed() == 1:
             self.my_car.use_brakes()
             time.sleep(2)

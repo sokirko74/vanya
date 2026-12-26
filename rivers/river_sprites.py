@@ -77,9 +77,13 @@ class TRoadSprite(TSprite):
         has_road = white.any(axis=0)
         self.road_row_min = np.where(has_road, white.argmax(axis=0), -1)
         self.road_row_max = np.where(has_road, white.shape[0] - 1 - white[::-1].argmax(axis=0), -1)
-        self.car_stop_position = (min(x1, x2) + abs(x1 - x2) / 2, min(y1, y2) + abs(y1 - y2) / 2)
-        self.granny_position = (self.car_stop_position[0] + 50, self.car_stop_position[1] - 75)
+        # середина дороги относительно её прямоугольника (дорога потом едет вместе с картой)
+        self._car_stop_offset = (min(x1, x2) + abs(x1 - x2) / 2 - rct.left, min(y1, y2) + abs(y1 - y2) / 2 - rct.top)
         super().__init__(screen, None, rct, surface=srf)
+
+    def get_car_stop_position(self):
+        """Где на экране сейчас стоит остановка этого участка (середина дороги)."""
+        return self.rect.left + self._car_stop_offset[0], self.rect.top + self._car_stop_offset[1]
 
     def distance_from_road(self, x, y):
         """Расстояние по горизонтали от точки экрана до дороги; None, если на этой высоте дороги нет."""
@@ -235,33 +239,41 @@ class TMapPart:
 
 
     def generate_town(self, generate_passenger: bool):
-        self.car_stop = TTownSprite(self.screen, self.road.car_stop_position[0], self.road.car_stop_position[1])
+        self.car_stop = TTownSprite(self.screen, *self.road.get_car_stop_position())
         if generate_passenger:
             self._generate_passenger(minus_color=self.car_stop.color.color)
 
     def generate_bank(self):
-        self.car_stop = TBank(self.screen, self.road.car_stop_position[0], self.road.car_stop_position[1])
+        self.car_stop = TBank(self.screen, *self.road.get_car_stop_position())
         left, top = self._get_passenger_position_at_car_stop()
         g = TRobberSprite(self.road.screen, left, top)
         self.car_stop.traveller = g
 
     def generate_gates(self):
-        self.car_stop = TGates(self.screen, self.road.car_stop_position[0], self.road.car_stop_position[1])
+        self.car_stop = TGates(self.screen, *self.road.get_car_stop_position())
 
     def generate_forest(self):
-        self.car_stop = TForest(self.screen, self.road.car_stop_position[0], self.road.car_stop_position[1])
+        self.car_stop = TForest(self.screen, *self.road.get_car_stop_position())
 
     def generate_repair_station(self):
-        self.car_stop = TRepairStation(self.screen, self.road.car_stop_position[0], self.road.car_stop_position[1])
+        self.car_stop = TRepairStation(self.screen, *self.road.get_car_stop_position())
 
     def generate_gas_station(self):
-        self.car_stop = TGasStation(self.screen, self.road.car_stop_position[0], self.road.car_stop_position[1])
+        self.car_stop = TGasStation(self.screen, *self.road.get_car_stop_position())
 
     def generate_prison(self):
-        self.car_stop = TPrison(self.screen, self.road.car_stop_position[0], self.road.car_stop_position[1])
+        self.car_stop = TPrison(self.screen, *self.road.get_car_stop_position())
 
     def generate_hospital(self):
-        self.car_stop = THospital(self.screen, self.road.car_stop_position[0], self.road.car_stop_position[1])
+        self.car_stop = THospital(self.screen, *self.road.get_car_stop_position())
+
+    def remove_car_stop(self):
+        """Убирает остановку (и пассажира у неё), чтобы сгенерировать на её месте другую."""
+        if self.car_stop is not None:
+            if self.car_stop.traveller is not None:
+                self.car_stop.traveller.kill()
+            self.car_stop.kill()
+        self.car_stop = None
 
     def destroy_sprites(self):
         self.river.kill()
