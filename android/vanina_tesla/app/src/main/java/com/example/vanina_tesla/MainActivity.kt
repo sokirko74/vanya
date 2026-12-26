@@ -100,6 +100,7 @@ class MainActivity : AppCompatActivity() {
 
         btnConnect.setOnClickListener {
             if (checkPermissions()) {
+                WheelchairForegroundService.start(this)
                 bluetoothDataSource.connect()
             } else {
                 requestPermissions()
@@ -169,6 +170,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun exitAppGracefully() {
         Timber.d("User clicked Exit button")
+        WheelchairForegroundService.stop(this)
 
         // 1. Принудительно сбрасываем буфер логов на диск,
         // раз уж мы контролируем момент выхода.
@@ -189,6 +191,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         Timber.d("exit main activity")
+        WheelchairForegroundService.stop(this)
         (Timber.forest().firstOrNull { it is BufferedLog } as? BufferedLog)?.flushNow()
         watchdogHandler.removeCallbacks(watchdogRunnable)
         if (activeDataSource == bluetoothDataSource) {
@@ -316,12 +319,22 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun requestPermissions() {
+        val perms = mutableListOf<String>()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            ActivityCompat.requestPermissions(
-                this,
-                arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN),
-                1
-            )
+            perms.add(Manifest.permission.BLUETOOTH_CONNECT)
+            perms.add(Manifest.permission.BLUETOOTH_SCAN)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ActivityCompat.checkSelfPermission(
+                    this,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                perms.add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        if (perms.isNotEmpty()) {
+            ActivityCompat.requestPermissions(this, perms.toTypedArray(), 1)
         }
     }
 

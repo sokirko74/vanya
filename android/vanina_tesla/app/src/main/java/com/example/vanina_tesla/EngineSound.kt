@@ -1,12 +1,11 @@
 package com.example.vanina_tesla
 
-import android.animation.ValueAnimator
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.SoundPool
 import android.os.Handler
 import android.os.Looper
-import android.view.animation.LinearInterpolator
+import android.os.SystemClock
 
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -50,7 +49,33 @@ class EngineSoundPlayer(
 
     private var currentPitch = 0.8f
     private var currentVol = 0.5f
-    private var animator: ValueAnimator? = null
+
+    private var transitionStartTime: Long = 0L
+    private var transitionDurationMs: Long = 1000L
+    private var startPitch: Float = currentPitch
+    private var startVol: Float = currentVol
+    private var targetPitch: Float = currentPitch
+    private var targetVol: Float = currentVol
+
+    private val pitchStepRunnable = object : Runnable {
+        override fun run() {
+            if (streamId == 0 || isMuted) return
+            val now = SystemClock.uptimeMillis()
+            val elapsed = now - transitionStartTime
+            val fraction = if (transitionDurationMs <= 0L) 1f else (elapsed.toFloat() / transitionDurationMs).coerceIn(0f, 1f)
+
+            currentPitch = startPitch + fraction * (targetPitch - startPitch)
+            currentVol = startVol + fraction * (targetVol - startVol)
+
+            soundPool.setRate(streamId, currentPitch)
+            adjustVolume()
+
+            if (fraction < 1f) {
+                mainHandler.postDelayed(this, 25L)
+            }
+        }
+    }
+
     private val mainHandler = Handler(Looper.getMainLooper())
     @Volatile
     private var isStarting = false
@@ -64,7 +89,7 @@ class EngineSoundPlayer(
 
     init {
         val audioAttributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_GAME)
+            .setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
 
@@ -106,10 +131,6 @@ class EngineSoundPlayer(
         }
     }
 
-    /**
-     * Включение / выключение звука.
-     * При переходе из Muted (true) -> Unmuted (false) сначала играет звук старта.
-     */
     /**
      * Включение / выключение звука.
      * При переходе из Muted (true) -> Unmuted (false) сначала играет звук старта.
@@ -156,14 +177,14 @@ class EngineSoundPlayer(
                 mainHandler.postDelayed(startAudioRunnable!!, startSoundDurationMs)
 
             } else if (isMuted) {
-                log("Muting sound: resetting isStarting=false, removing callbacks and canceling animators")
+                log("Muting sound: resetting isStarting=false, removing callbacks and canceling transition")
                 isStarting = false
 
                 // 1. Отменяем отложенный колбэк старта
                 startAudioRunnable?.let { mainHandler.removeCallbacks(it) }
 
-                // 2. КРИТИЧЕСКИ ВАЖНО: останавливаем текущий аниматор изменения скорости/громкости
-                animator?.cancel()
+                // 2. КРИТИЧЕСКИ ВАЖНО: останавливаем текущий шаг изменения скорости/громкости
+                mainHandler.removeCallbacks(pitchStepRunnable)
 
                 // 3. Принудительно глушим поток
                 adjustVolume()
@@ -182,35 +203,28 @@ class EngineSoundPlayer(
 
             val minPitch = 0.8f
             val maxPitch = 2.2f
-            val targetPitch = minPitch + (clampedSpeed * (maxPitch - minPitch))
+            val newTargetPitch = minPitch + (clampedSpeed * (maxPitch - minPitch))
 
             val minVol = 0.5f
             val maxVol = 1.0f
-            val targetVol = minVol + (clampedSpeed * (maxVol - minVol))
+            val newTargetVol = minVol + (clampedSpeed * (maxVol - minVol))
 
-            val startPitch = currentPitch
-            val startVol = currentVol
+            startPitch = currentPitch
+            startVol = currentVol
+            targetPitch = newTargetPitch
+            targetVol = newTargetVol
+            transitionStartTime = SystemClock.uptimeMillis()
+            transitionDurationMs = durationMs
 
-            animator?.cancel()
-            animator = ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = durationMs
-                interpolator = LinearInterpolator()
-                addUpdateListener { animation ->
-                    val fraction = animation.animatedValue as Float
-                    currentPitch = startPitch + fraction * (targetPitch - startPitch)
-                    currentVol = startVol + fraction * (targetVol - startVol)
-
-                    soundPool.setRate(streamId, currentPitch)
-                    adjustVolume()
-                }
-                start()
-            }
+            mainHandler.removeCallbacks(pitchStepRunnable)
+            pitchStepRunnable.run()
         }
     }
 
     fun stop() {
         mainHandler.post {
-            animator?.cancel()
+            mainHandler.removeCallbacks(pitchStepRunnable)
+            startAudioRunnable?.let { mainHandler.removeCallbacks(it) }
             if (streamId != 0) {
                 soundPool.stop(streamId)
             }
